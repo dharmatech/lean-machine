@@ -90,6 +90,25 @@ inductive Said where
   | error (s : String)
   deriving BEq, Repr
 
+-- An info's text with each trace section not inside another shown as
+-- its first line and how many lines it hides, as the REPL and the
+-- editor show it.
+def folded (s : String) (folds : List Fold) : String :=
+  let shown := (s.splitOn "\n").zipIdx.foldl (init := (#[], 0))
+    fun (out, past) (l, i) =>
+      if i < past then (out, past) else
+      match folds.find? (·.line == i) with
+      | some f =>
+        if f.lines == 0 then (out.push l, past)
+        else (out.push s!"{l} ▸ {f.lines} {if f.lines == 1 then "line" else "lines"}",
+          i + 1 + f.lines)
+      | none => (out.push l, past)
+  "\n".intercalate shown.1.toList
+
+#guard folded "a\n[x] h\n  b\n  [y] g\n    c\nd" [⟨1, 3⟩, ⟨3, 1⟩] == "a\n[x] h ▸ 3 lines\nd"
+#guard folded "[y] g\n  c" [⟨0, 1⟩] == "[y] g ▸ 1 line"
+#guard folded "a\n[z] e" [⟨1, 0⟩] == "a\n[z] e"
+
 -- What Lean said about a place in a file: its line and column, from 0.
 structure Remark where
   line : Nat

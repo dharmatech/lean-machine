@@ -653,7 +653,8 @@ def Said.rgb : Said → UInt32
   | .info .. => 0x7aa2f7
 
 def Said.text : Said → String
-  | .error s | .warning s | .info s _ => s
+  | .error s | .warning s => s
+  | .info s folds => folded s folds
 
 -- The colour a line's number is marked with: what Lean said worst about
 -- it, if anything.

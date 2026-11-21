@@ -22,7 +22,7 @@ def testFolds (c : Canvas) (svc : Services) : IO Unit := do
       for s in said do
         if let .info t fs := s then
           IO.println s!"  info of {(t.splitOn "\n").length} lines, sections: {fs.map showFold}"
-          IO.println s!"  shown: {(Repl.folded t fs).quote}"
+          IO.println s!"  shown: {(folded t fs).quote}"
   let ts := ((winTitled d "REPL").map (·.texts)).getD []
   IO.println s!"  the REPL's last lines: {(ts.drop (ts.length - 3)).map (·.quote)}"
   render c d.view; shot c "repl-fold.png"

@@ -19,7 +19,7 @@ def briefOf (s : Said) : String :=
   let ls := t.splitOn "\n"
   s!"{kind}: {" / ".intercalate (ls.take 2)}" ++
     (if ls.length > 2 then s!" (+{ls.length - 2} lines)" else "") ++
-    (if fs.isEmpty then "" else s!", {((Repl.folded t fs).splitOn "\n").length} shown")
+    (if fs.isEmpty then "" else s!", {((folded t fs).splitOn "\n").length} shown")
 
 -- SymLean's examples (its README's), and two lines that need the
 -- desktop's own modules and Mathlib.
@@ -34,11 +34,20 @@ def symleanLines : List String :=
    "(2 : ℚ) / 3 + 1",
    "(·.windows.map (·.title)) <$> world"]
 
+-- A file that uses SymLean, as the editor would reload it.
+def derivesSrc : String := "import CAS
+
+#cas [derive x] (x ^ 3)
+
+example (x : ℝ) (hx : x ≠ 0) : x / x = 1 := by cas
+"
+
 -- Imports CAS in this process, as the first REPL to ask for it would,
 -- types `symleanLines` into a maximized REPL, which gets the same Lean,
 -- and says what each line took and said. The REPL is drawn to
--- libs-symlean.png. Then a REPL in the desktop's own Lean, after that
--- import, and what a second Lean with CAS in it costs.
+-- libs-symlean.png. Then a file that imports CAS, reloaded; a REPL in
+-- the desktop's own Lean, after that import; and what a second Lean with
+-- CAS in it costs.
 def probeLibs (c : Canvas) (svc : Services) (leans : Leans) : IO Unit := do
   let path ← libsPath projectRoot
   if path.isEmpty then
@@ -70,6 +79,21 @@ def probeLibs (c : Canvas) (svc : Services) (leans : Leans) : IO Unit := do
   IO.println s!"RSS after the lines: {← rssMB} MB"
   IO.FS.createDirAll testOut
   render c d.view; shot c "libs-symlean.png"
+  -- A file whose header imports CAS, reloaded as Ctrl+R in the editor
+  -- would: in the Lean the REPL imported.
+  let t3 ← IO.monoNanosNow
+  let (o, _) ← svc.reload "Derive.lean" derivesSrc (← IO.CancelToken.new)
+  IO.println s!"a file that imports CAS, reloaded: {← msSince t3} ms, RSS {← rssMB} MB"
+  match o with
+  | .reloaded said _ _ => for r in said do IO.println s!"  {r.line + 1}:{r.col + 1} {briefOf r.said}"
+  | o => IO.println s!"  {o.show}"
+  -- The same in an editor: Ctrl+R, then the cursor on `#cas`'s line,
+  -- where what Lean said shows in a box, folded as in the REPL.
+  let e ← editorNow svc (Editor.opened {} "Derive.lean" derivesSrc 0)
+    [.key (.char 'r') { ctrl := true }, .key .home { ctrl := true }, .key .down {}, .key .down {}]
+  IO.println s!"  in an editor, Ctrl+R: {e.note.quote}"
+  render c (.group [.rect 0 0 ({} : Screen).w ({} : Screen).h 0 0x1a1b26, e.view 900 400])
+  shot c "libs-editor.png"
   -- Mathlib's linters run in every Lean once CAS is imported: in the
   -- desktop's own, they find no state for Mathlib's extensions unless
   -- `withAllExtensions` gave it one (LeanMachine/Eval/Repl.lean).

@@ -11,22 +11,6 @@ After that, Lean's own rule holds: an `import` is an error. -/
 namespace LeanMachine
 open Lean Elab
 
--- What a REPL's first input imports beyond the Lean it has, which is the
--- desktop's own: libraries, sorted, no repeats; or why it can't. The
--- desktop's own modules that this Lean lacks (the apps) are approach A's
--- to make live, not a library's to import.
-def librariesIn (h : Held) (imports : Array Import) : Except String (List Name) := do
-  let have_ := h.cmd.env.header.moduleNames
-  let mut libs : Array Name := #[]
-  for i in imports do
-    let m := i.module
-    if have_.contains m || libs.contains m then continue
-    if [`LeanMachine, `Tests, `Main].contains m.getRoot then
-      throw s!"{m} is one of the desktop's own modules, and a REPL has only those it \
-        starts with"
-    libs := libs.push m
-  return (libs.qsort (·.toString < ·.toString)).toList
-
 -- What a stop left Lean saying, without the stop itself.
 def withoutStop (said : List Said) : List Said :=
   said.filter fun | .error e => !(e.splitOn stopDetails).length > 1 | _ => true
@@ -44,14 +28,14 @@ def evalHeader (leans : Leans) (h : Held) (src : String) (cancel : IO.CancelToke
   let several := src.contains '\n'
   let refused (said : List Said) : Option Outcome := some (.evaluated said (Env.of h))
   if parsed.hasErrors then return refused (← saidOf parsed.toArray 0 several)
-  let h' ← match librariesIn h imports with
-    | .error why => return refused [.error why]
-    | .ok [] => pure h
-    | .ok libs =>
-      match ← waitOrStop (← leans.get libs) cancel with
-      | none => return some (.stopped [] true)
-      | some (.error e) => leans.forget libs; return refused [.error (toString e)]
-      | some (.ok h') => pure h'
+  let (own, libs) := beyond h imports
+  if let m :: _ := own then
+    return refused [.error s!"{m} is one of the desktop's own modules, and a REPL has only \
+      those it starts with"]
+  let h' ← match ← leans.waitFor h libs cancel with
+    | none => return some (.stopped [] true)
+    | some (.error e) => return refused [.error (toString e)]
+    | some (.ok h') => pure h'
   let (s, msgs, stopped) ← elabCommands ictx ps cancel h'.cmd
   let said ← saidOf msgs 0 several
   if stopped then return some (.stopped (withoutStop said) true)

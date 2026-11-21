@@ -20,6 +20,16 @@ Lean is `fresh` instead until a command has been elaborated in it; an
 empty line, which is how a REPL asks, keeps it fresh. A header that
 fails keeps it fresh too, so a typo can be fixed.
 
+A file's header is the same: Ctrl+R in the editor gets the Lean for
+the libraries it imports from `Leans`, and the rest of the file is
+elaborated there. Each import is one of three kinds. Built in: the
+desktop's own Lean has it (Init, and the desktop's modules a REPL has:
+`replImports` and what they import). Library: compiled by Lean, the
+desktop's build, or libs/, imported once and shared, never reloaded.
+Live: the desktop's own modules its Lean lacks, the apps among them,
+whose source would be elaborated as the file is; that isn't built, so
+they're refused (`beyond`, Eval/Leans.lean).
+
 What it costs, measured 2026-11-21: Std's HashMap, half a second and
 0.5 GB; SymLean, 2.5 s and 4.6 GB, and 1.1 s more for Tab's index. A
 second set that also has SymLean in it costs as much again, 6 s and

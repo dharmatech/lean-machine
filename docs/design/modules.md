@@ -34,7 +34,8 @@ pure C functions, and the masking test's hooks into runs.cpp,
   function `Unit → String`, or to `eval` a line of Lean in an `Env`,
   under a tag the app chooses, or to `stop` the run with a tag; the
   `Outcome` (a value; what Lean said, as `Said` messages, an info with
-  where its trace sections are, as `Fold`s, and the `Env`
+  where its trace sections are, as `Fold`s, which `folded` shows
+  folded, and the `Env`
   after the line; stopped, cleanly, with what Lean said first, or cut
   off; failed) comes back as an event with the tag and the milliseconds
   the run took. Files are requests too: `read` a file, `write` one,
@@ -123,9 +124,11 @@ pure C functions, and the masking test's hooks into runs.cpp,
   requests, under a tag for each kind, and so is Ctrl+R's `reload`.
   What Lean said at a reload goes on the lines it's about
   (`Lexed.said`, `Buffer.remark`), so the marks move with the lines;
-  a line read again after an edit loses its own. The editor keeps the
+  a line read again after an edit loses its own, and the cursor's line
+  shows its own in a box, traces folded (`folded`). The editor keeps the
   desktop's Lean (`base`) and the Lean it reads the file with (`env`),
-  the Lean after the file once it's reloaded. The editor keeps the
+  the Lean after the file once it's reloaded: the Lean for the
+  libraries its header imports, if any. The editor keeps the
   body's size from the last `resize` it heard (`editorSize` until then),
   and its `rows` and `cols` from that; `follow` keeps the cursor in view
   after a move or a resize. The title, from the state, is the file's
@@ -139,7 +142,7 @@ pure C functions, and the masking test's hooks into runs.cpp,
   transcript says it's running, and Ctrl+C asks for a stop. What Lean
   said goes in the transcript, output in green, warnings in amber,
   errors in red, with how long the run took, each trace section not
-  inside another folded into its first line (`folded`), and the `Env`
+  inside another folded into its first line, and the `Env`
   after the line becomes the REPL's. A stopped line says how it stopped:
   interrupted, through any `finally`, after what Lean said up to then,
   or cut off, past any `finally`. The line is a pair of lists, the
@@ -401,21 +404,27 @@ pure C functions, and the masking test's hooks into runs.cpp,
     one for a set of libraries, importing it if it's new, one import at
     a time, from Lean's library, the desktop's and libs/'s (`libsPath`),
     and keeps it ([A Lean for each set of
-    imports](lean/a-lean-for-each-set-of-imports.md)). `waitOrStop`
-    waits for one until a stop.
+    imports](lean/a-lean-for-each-set-of-imports.md)). `beyond` sorts
+    what a header imports beyond the REPLs' own into the desktop's own
+    modules it lacks (the apps among them; refused) and libraries; `Leans.waitFor`
+    waits for the Lean for those libraries until a stop (`waitOrStop`),
+    and forgets one whose import failed. A REPL's first input and a
+    reloaded file's header both go through them.
   - `Line.lean`: `eval` takes a REPL's input. In a fresh Lean, an input
-    that starts with imports gets the Lean for them (`evalHeader`,
-    `librariesIn`) and the rest of it is elaborated there; otherwise a
+    that starts with imports gets the Lean for them (`evalHeader`) and
+    the rest of it is elaborated there; otherwise a
     line that parses as a term is wrapped in `#eval`, and it's
     elaborated with `runCommands`.
   - `Reload.lean`: `reload` refuses a file whose module (`moduleOf` its
-    path) the REPLs' Lean imported, parses its header, checks that
-    everything it imports is in the REPLs' Lean, and elaborates the rest
-    of the file there, from a fresh `Command.State` (the root namespace,
-    nothing open), with the run's cancel token; with no error, `appsIn`
-    finds the constants of type `App` it added (`constants.map₂`) and
-    `evalConst` makes each a value. The editor gets the Lean after the
-    file, with `LeanMachine` open, as the REPLs' Lean has it.
+    path) the REPLs' Lean imported, parses its header, refuses the
+    desktop's own modules the REPLs' Lean lacks, waits for the Lean for
+    the libraries it imports (none: the REPLs' own), and elaborates the
+    rest of the file there, from a fresh `Command.State` (the root
+    namespace, nothing open), with the run's cancel token; with no
+    error, `appsIn` finds the constants of type `App` it added
+    (`constants.map₂`) and `evalConst` makes each a value. The editor
+    gets the Lean after the file, with `LeanMachine` open, as the REPLs'
+    Lean has it.
 - `Loop.lean`: the loop's parts that don't draw. `feed` steps the
   desktop through events and hands what its apps ask to `Runs`, with
   the world they asked in; a request answered at once is stepped

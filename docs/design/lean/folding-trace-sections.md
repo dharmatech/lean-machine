@@ -13,8 +13,9 @@ shown (`ofLazy`), in that Lean's environment. So Eval prints it, and
 says where its sections are, as `Fold`s (a section's first line and
 how many lines under it are its), beside the text of a `Said.info`.
 The text is all of what Lean printed, and a view chooses what to fold:
-the REPL folds each section that isn't inside another into its first
-line and `▸ 49 lines`. Unfolding one would need only the text and the
+the REPL, and the editor's box for a line, fold each section that
+isn't inside another into its first line and `▸ 49 lines` (`folded`,
+App.lean). Unfolding one would need only the text and the
 folds it has.
 
 Where the sections are in the text, Lean's printer doesn't say, and

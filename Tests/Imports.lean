@@ -1,16 +1,55 @@
-import Tests.Kit
+import Tests.Reload.Kit
 
 /-! # `--test`: imports
 
 A REPL's first input may import libraries, as a file's header does, and
 the REPL's Lean is then the one for them, shared by every REPL that
 imports the same (LeanMachine/Eval/Line.lean, LeanMachine/Eval/Leans.lean).
-Lean's own Std stands in for a library here, so libs/ needn't be built. -/
+So may a file's header, reloaded in the editor (Eval/Reload.lean). Lean's
+own Std stands in for a library here, so libs/ needn't be built. -/
 
 namespace LeanMachine.Tests
 
 -- What came back from a REPL's runs.
 def showSeen (seen : List Event) : String := ", ".intercalate (seen.map (·.showDone))
+
+-- An app whose file imports Std's HashMap: how often each word was typed.
+def wordsSrc : String := "import Std.Data.HashMap
+
+/-! # Words: how often each word typed so far comes -/
+
+namespace Words
+open LeanMachine
+
+def counts (s : String) : Std.HashMap String Nat :=
+  (s.splitOn \" \").foldl (init := {}) fun m w =>
+    if w.isEmpty then m else m.insert w (m.getD w 0 + 1)
+
+def words : App :=
+  App.of \"Words\" \"the cat and the hat and the bat\"
+    (fun s e => match e with | .text t => some (s ++ t) | _ => none)
+    (fun s _ _ => .mono 12 20 14 0xc0caf5
+      s!\"{(counts s).size} words; the: {(counts s).getD \"the\" 0}\")
+
+end Words
+"
+
+-- Files whose headers import: Std's HashMap, in the Lean the REPLs
+-- above imported, so no import waits; one that can't be had; and one of
+-- the apps, which only approach A's live reload could give.
+def reloadImports (svc : Services) : IO Unit := do
+  IO.println "a file that imports Std's HashMap, reloaded twice:"
+  for _ in [0:2] do
+    let (o, apps, ms) ← reloadNow svc "Words.lean" wordsSrc
+    IO.println s!"  {ms} ms: {o.show}"
+    for (n, app) in apps do
+      IO.println s!"  {n} shows {(app.view 300 100).texts}"
+    if let .reloaded _ env _ := o then
+      IO.println s!"  the editor's Lean completes Std.HashMap.ins to {(env.complete "Std.HashMap.ins").toList.take 3}, …"
+  IO.println "files whose headers import what can't be had:"
+  for header in ["import No.Such.Library", "import LeanMachine.Apps.Clock"] do
+    let (o, _, _) ← reloadNow svc "Words.lean" s!"{header}\n\ndef x := 1\n"
+    IO.println s!"  {header}: {o.show}"
 
 -- REPLs whose first lines import: stopped while the import goes on, then
 -- importing it again, using it, and importing after the first input;
@@ -41,5 +80,6 @@ def testImports (c : Canvas) (svc : Services) : IO Unit := do
     "import Std.Data.HashMap", "#check @Std.HashMap.insert"]
   IO.println s!"RSS: {rss0} → {← rssMB} MB"
   render c d.view; shot c "imports.png"
+  reloadImports svc
 
 end LeanMachine.Tests

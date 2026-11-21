@@ -12,13 +12,17 @@ editor opens beside it.
 
 Lines Lean said something about get their
 numbers in red (an error), amber (a warning) or blue, and with the
-cursor on one, what Lean said shows in a box above the status line;
-editing the line takes its mark away. After a reload the file's own
-names are coloured and completed.
+cursor on one, what Lean said shows in a box above the status line,
+a trace folded as in the REPL; editing the line takes its mark away.
+After a reload the file's own names are coloured and completed.
 
-Only files that import nothing but
-Init and the desktop's modules other than the apps can be reloaded
-(not Desktop.lean, View.lean or Main.lean). Boids.lean can, since its
+A file may import Init, the desktop's modules a REPL has (not the
+apps), and libraries, as a REPL's first input may ([Importing
+libraries](repl-imports.md)): it's reloaded in the Lean for them, which
+the first to import a set of libraries waits for (about 3 s for
+SymLean) and the rest share, REPLs too. A file that imports any other
+of the desktop's modules, an app say, can't be reloaded (not
+Desktop.lean, View.lean or Main.lean). Boids.lean can, since its
 simulation is built into the desktop's Lean: a reloaded Boids flies as
 fast as the menu's. The simulation's own files, in Apps/Boids/, can't
 be reloaded, nor can the other modules the desktop's Lean has built in

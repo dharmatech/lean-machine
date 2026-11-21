@@ -4,10 +4,11 @@ import LeanMachine.Eval.Repl
 
 Every REPL's Lean starts from one made by importing: the desktop's own
 (`replImports`), or that and the libraries a REPL's first input imports
-(Eval/Line.lean). `Leans` keeps each, by the libraries it adds, for as
-long as the desktop runs, so REPLs that import the same libraries share
-one: a Lean with Mathlib in it takes gigabytes, and Lean gives none of an
-import's memory back. Imports go one at a time, each on a thread of its
+(Eval/Line.lean), or a file's header (Eval/Reload.lean). `Leans` keeps
+each, by the libraries it adds, for as long as the desktop runs, so
+REPLs and files that import the same libraries share one: a Lean with
+Mathlib in it takes gigabytes, and Lean gives none of an import's
+memory back. Imports go one at a time, each on a thread of its
 own, which no stop reaches: a REPL stopped while it waits for one only
 stops waiting.
 
@@ -97,5 +98,31 @@ partial def waitOrStop {α : Type} (t : Task α) (cancel : IO.CancelToken) : IO 
   if ← cancel.isSet then return none
   IO.sleep 20
   waitOrStop t cancel
+
+-- What a header's imports ask for beyond `h`, the desktop's own Lean:
+-- the desktop's own modules it lacks, in the order imported (the apps
+-- among them: approach A's to make live, not a library's to import),
+-- and the libraries, sorted, no repeats.
+def beyond (h : Held) (imports : Array Import) : List Name × List Name := Id.run do
+  let have_ := h.cmd.env.header.moduleNames
+  let mut own : Array Name := #[]
+  let mut libs : Array Name := #[]
+  for i in imports do
+    let m := i.module
+    if have_.contains m || own.contains m || libs.contains m then continue
+    if [`LeanMachine, `Tests, `Main].contains m.getRoot then own := own.push m
+    else libs := libs.push m
+  return (own.toList, (libs.qsort (·.toString < ·.toString)).toList)
+
+-- The Lean for a header that imports `libs` beyond `h`, the desktop's own
+-- (`h` itself for none), once it's there, or none if `cancel` is set
+-- first. An import that failed is forgotten, so that the next to ask
+-- tries again: libs/ may be built by then.
+def Leans.waitFor (l : Leans) (h : Held) (libs : List Name) (cancel : IO.CancelToken) :
+    IO (Option (Except IO.Error Held)) := do
+  if libs.isEmpty then return some (.ok h)
+  let r ← waitOrStop (← l.get libs) cancel
+  if let some (.error _) := r then l.forget libs
+  return r
 
 end LeanMachine

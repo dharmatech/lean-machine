@@ -36,6 +36,9 @@ the lines after it can use it:
   ([libs/](../../libs/README.md)).
 - **Not the desktop's own modules:** a REPL has those it starts with.
   `import LeanMachine.Apps.Clock` is refused.
+- **Files too:** a file whose header imports libraries reloads with
+  Ctrl+R in the Lean for them, the same one REPLs get ([Reloading an
+  app](reloading.md)).
 
 ## SymLean
 
@@ -63,6 +66,10 @@ example (x : ℝ) (hx : x ≠ 0) : x / x = 1 := by cas
 The REPL has no shortcut for typing `ℝ` or `≠`: paste lines that use
 them. What `#cas` says under its answer comes folded into one line,
 `[CAS.Command.details] More details ▸ 49 lines`.
+
+A file may start with `import CAS` too: Derive.lean, in the desktop's
+folder, does. Open it in the editor, press Ctrl+R, and put the cursor
+on the `#cas` line to see the answer.
 
 How it works: [A Lean for each set of imports](../design/lean/a-lean-for-each-set-of-imports.md)
 

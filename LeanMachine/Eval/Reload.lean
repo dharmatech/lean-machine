@@ -2,8 +2,9 @@ import LeanMachine.Eval.Leans
 
 /-! # Reloading an app from its file
 
-`reload` elaborates a file's text in the desktop's own Lean, as Lake
-would compile it there, and makes a value of each app it defines. -/
+`reload` elaborates a file's text in the desktop's own Lean, or the one
+for the libraries its header imports, as Lake would compile it there,
+and makes a value of each app it defines. -/
 
 namespace LeanMachine
 open Lean Elab
@@ -35,13 +36,15 @@ def appsIn (env : Environment) : List Name :=
 -- Elaborates the text of a file in the desktop's own Lean, as Lake would
 -- compile it there: what Lean said, the Lean after it (for the editor,
 -- with `LeanMachine` open, as the desktop's own), and, if Lean found no
--- error, the apps the file defines, by name. The file's header must
--- import only what the desktop's Lean did, and the rest of the file is
--- elaborated from the root namespace, with nothing open. Each reload
--- starts again from the desktop's Lean, so the file's declarations never
--- meet an earlier reload's. A file the desktop's Lean imported can't be
--- reloaded: its declarations are there already, compiled. Stops as
--- `eval` does once `cancel` is set.
+-- error, the apps the file defines, by name. Libraries the file's header
+-- imports (Lean's, or libs/'s) are added as a REPL's are: the Lean for
+-- them is made once and shared (Eval/Leans.lean). The desktop's own
+-- modules it lacks, the apps among them, can't be imported. The rest of the file
+-- is elaborated from the root namespace, with nothing open. Each reload
+-- starts again from the Lean for its header, so the file's declarations
+-- never meet an earlier reload's. A file the desktop's Lean imported
+-- can't be reloaded: its declarations are there already, compiled.
+-- Stops as `eval` does once `cancel` is set, waiting for an import too.
 def reload (leans : Leans) (path src : String)
     (cancel : IO.CancelToken) : IO (Outcome × List (Name × App)) := do
   let h ← IO.ofExcept (← IO.wait (← leans.base))
@@ -54,10 +57,14 @@ def reload (leans : Leans) (path src : String)
   let (header, ps, headerSaid) ← Parser.parseHeader ictx
   if headerSaid.hasErrors then
     return (.reloaded (← remarksOf headerSaid.toArray) (Env.of h) [], [])
-  let missing := (Elab.headerToImports header).filter (!have_.contains ·.module)
-  unless missing.isEmpty do
-    return (.failed s!"it imports {", ".intercalate (missing.toList.map (toString ·.module))}, \
-      which the desktop's Lean doesn't: only Init and LeanMachine's modules but the apps", [])
+  let (own, libs) := beyond h (Elab.headerToImports header)
+  unless own.isEmpty do
+    return (.failed s!"it imports {", ".intercalate (own.map toString)}, which the desktop's \
+      Lean doesn't have: of the desktop's own modules, it has only those a REPL has", [])
+  let h ← match ← leans.waitFor h libs cancel with
+    | none => return (.stopped [] true, [])
+    | some (.error e) => return (.failed (toString e), [])
+    | some (.ok h') => pure h'
   let s : Command.State :=
     { Command.mkState h.cmd.env {} (Elab.async.set {} false) with infoState.enabled := false }
   let (s, msgs, stopped) ← elabCommands ictx ps cancel s
