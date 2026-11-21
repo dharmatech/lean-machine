@@ -137,6 +137,15 @@ windows they opened moved apart (`pictures-apart.png`). Three undos
 then take back the last window, the click on the REPL, and the window
 before.
 
+[Plotting functions, from the REPL](../explore/plotting.md) is pasted
+the same way. For each plot it prints the window's title and the
+labels its picture shows, x ticks, y ticks, then the legend, so a
+change to the ticks or the fitted range shows up in the output. It
+draws the desktop after them (`plotting.png`), and the plots moved
+apart, at a smaller size (`plotting-apart.png`); then what the last
+plot's view costs from the samples it keeps, and when it must sample
+again, and what an undo takes back.
+
 Between the REPL's highlighting and its runs, `--test` tries the
 editor. It prints the tokens of six lines of a file that leave a
 comment, a nested comment, a string and a doc comment open for the next

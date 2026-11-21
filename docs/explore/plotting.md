@@ -1,0 +1,97 @@
+# Plotting functions, from the REPL
+
+`plot` draws functions of x in a window of its own: axes, ticks at
+round values, a y range that fits the functions, a colour for each,
+and a legend. Every REPL has it.
+
+Copy each block below, click in the REPL (right-click the desktop and
+pick REPL if none is open), press Ctrl+V, then Enter. A block opens its
+plot over the REPL, in front and focused: drag it aside by its title,
+and click the REPL again before you paste the next block.
+
+## One function
+
+```lean
+plot [fun x => x.sin]
+```
+
+- x goes from −5 to 5, unless you say otherwise (below). The y range
+  fits what the function does there, with a little room around it.
+- Resize the window: the plot fills it, with the ticks still at round
+  values, 1, 2 or 5 times a power of ten. The function is worked out
+  again once for every pixel across.
+- Try `x.cos`, `x * x - 3`, or `x.exp`, whose labels grow to 150.
+
+## Several, with names
+
+```lean
+plot [("sin x", fun x => x.sin), ("x - x³/6", fun x => x - x ^ 3 / 6)] (-pi, pi)
+```
+
+- Each function comes with a label, for the legend, and gets the next
+  of the desktop's colours. The legend goes in whichever corner it
+  covers least of the lines.
+- The labels name the window too. Its title's font has no `−` or `√`,
+  so these labels keep to `-` and `sqrt`; the legend shows either.
+- The last part, `(-pi, pi)`, is the x range.
+- The second function is the start of sin's Taylor series. Add
+  `+ x ^ 5 / 120` to it and paste again: it hugs sin for longer.
+
+## Asymptotes
+
+```lean
+plot [("tan x", fun x => x.tan), ("1/x", fun x => 1 / x)]
+```
+
+- Near an asymptote the values run off to ±∞. The line breaks where a
+  function jumps from one side of the plot to the other against the
+  way it was going, instead of joining the two ends with a wall.
+- The y range fits most of the values and leaves out the few huge ones
+  by the asymptotes: otherwise the rest would be a flat line.
+- Try `(-1.5, 1.5)`: between its asymptotes, tan is seen whole.
+
+## Where there's no value
+
+```lean
+plot [("sqrt x", fun x => x.sqrt), ("log x", fun x => x.log)] (-1, 4)
+```
+
+- A `Float` has no square root or logarithm of a negative number: it
+  says NaN, "not a number", and the line stops there. log 0 is −∞, and
+  the line runs off the bottom of the plot.
+
+## Your own functions
+
+```lean
+def bump (x : Float) : Float := (-(x * x)).exp
+```
+
+```lean
+plot [("bump", bump), ("its slope", fun x => -2 * x * bump x)] (-3, 3) (title := "A bump")
+```
+
+- A function defined with `def` goes in the list by its name, and the
+  others can use it too.
+- `title` names the window. Without one, the labels do.
+- Where the bump is steepest, the slope is at its lowest and highest;
+  at the top of the bump, it crosses 0.
+
+## A plot is an app
+
+A plot is an app like any other, in the desktop's world: Ctrl+Shift+Z
+right after a paste takes its window back, and pressing it again goes
+on back past the pastes before.
+
+`plot` takes anything with a `ToCurve` instance: a function, a label
+and one, or a `Plot.Curve`. A library adds an instance for its own
+expressions, and then `plot` draws them, labels and all.
+
+## Where next
+
+- [Pictures, from the REPL](pictures.md): what a plot is drawn with.
+- [Algebra with proofs](symlean.md): SymLean's derivatives, and a plot
+  of one (needs libs/ built).
+- How `plot` fits the y range, picks ticks and breaks lines:
+  `LeanMachine/Plot.lean`.
+
+[↑ Explore](README.md)

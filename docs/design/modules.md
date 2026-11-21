@@ -74,6 +74,17 @@ pure C functions, and the masking test's hooks into runs.cpp,
   a press, motion or release, and to `view`
   ([A slider is a value in a box the app gives it](widgets/slider.md)).
   `#guard`s check dragging it as it builds.
+- `Plot.lean`: `plot`, which opens a window that draws functions of x
+  over a range: anything with a `ToCurve` instance (a `Float → Float`,
+  a label and one, or a `Plot.Curve`; a library adds its own). The
+  app's state, `Plot`, keeps each curve sampled once per pixel across
+  the window (`sampled`, again at a resize), and `draw`, pure, makes
+  the picture from the samples: a y range fitted to them (`fit`),
+  ticks at 1, 2 or 5 × 10ⁿ labelled in integers (`ticks`,
+  `tickLabel`), lines broken at NaN, infinities and jumps across an
+  asymptote (`segments`), and a legend in the emptiest corner
+  ([Plotting functions](../explore/plotting.md)). `#guard`s check the
+  ticks and the fit as it builds.
 - `Safepoint.lean`: what compiled code calls where a stop may reach it.
   `poll x` is `x`, a safepoint in C. `safepoint` and `interruptNow` are
   the calls the REPL's Lean puts at the start of every function it
@@ -402,8 +413,8 @@ pure C functions, and the masking test's hooks into runs.cpp,
     (`Env.of`).
   - `Leans.lean`: the Leans a REPL can start from, by the libraries
     each adds to the REPLs' own (`replImports`: `Init`,
-    `LeanMachine.Ambient`, `LeanMachine.Text`, `LeanMachine.Slider` and
-    Boids' simulation, `LeanMachine.Apps.Boids.Flock`; not the apps),
+    `LeanMachine.Ambient`, `LeanMachine.Text`, `LeanMachine.Slider`,
+    `LeanMachine.Plot` and Boids' simulation, `LeanMachine.Apps.Boids.Flock`; not the apps),
     with `LeanMachine` open. `Leans.start` imports the REPLs' own on a
     thread of its own as the desktop starts; `Leans.get` hands out the
     one for a set of libraries, importing it if it's new, one import at
@@ -484,6 +495,12 @@ pure C functions, and the masking test's hooks into runs.cpp,
   - `Slider.lean`: `testSlider`: `sizer`, the slider of
     [the slider exploration](../explore/slider.md) in a window, dragged
     and undone, then the same slider made in a REPL (`sliderLines`).
+  - `Pictures.lean`: `testPictures`: every block of
+    [the pictures worksheet](../explore/pictures.md), read from the page
+    (`leanBlocks`) and pasted into a REPL (`pasteBlock`), and undone.
+  - `Plotting.lean`: `testPlotting`: the same for
+    [the plotting worksheet](../explore/plotting.md): each plot's title
+    and labels, the plots drawn apart, what a view costs, and an undo.
   - `Resize.lean`: `testResize`: windows resized by an edge, a corner
     and the grip, an editor told its sizes, and a reload that keeps a
     window's size ([Resizing](world/resizing.md)).

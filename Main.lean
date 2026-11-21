@@ -4,6 +4,10 @@ import LeanMachine.Loop
 import LeanMachine.Eval
 import LeanMachine.View
 import LeanMachine.Apps.Boids.Bench
+-- Imported by the REPLs (`replImports`) and by nothing here: imported
+-- so that it's compiled into the desktop, and the REPLs' interpreter
+-- runs its native code instead of interpreting it, 40 times slower.
+import LeanMachine.Plot
 import Tests
 
 -- A desktop as a value. `World.step` and `Desktop.view` are pure (in

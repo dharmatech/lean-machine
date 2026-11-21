@@ -13,6 +13,8 @@ self-contained, each ending with where you might go next.
   the editor, over code that stays compiled
 - [A slider, made in the REPL](slider.md): a widget, dragged with the
   pointer, in an app's state
+- [Plotting functions, from the REPL](plotting.md): functions of x,
+  with axes, ticks and a legend, in a window that's an app
 - [Algebra with proofs: SymLean in the REPL](symlean.md): derivatives,
   integrals and roots, each with a theorem, and a plot of one (needs
   libs/ built)

@@ -28,8 +28,10 @@ def sysroot : System.FilePath := buildSysroot%
 -- it), compiled: a reloaded Boids.lean, which is interpreted, steps its
 -- flock as fast as the menu's Boids does. The simulation's files can't
 -- be reloaded. So are the widgets, which a reloaded app can then use.
+-- Each must be compiled into the desktop, or the REPLs interpret it: one
+-- that no app imports is imported by Main.lean.
 def replImports : Array Name :=
-  #[`Init, `LeanMachine.Ambient, `LeanMachine.Text, `LeanMachine.Slider,
+  #[`Init, `LeanMachine.Ambient, `LeanMachine.Text, `LeanMachine.Slider, `LeanMachine.Plot,
     `LeanMachine.Apps.Boids.Flock]
 
 -- The run on this thread is wrapping up after Lean saw its stop: no

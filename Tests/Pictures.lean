@@ -24,15 +24,22 @@ def leanBlocks (md : String) : List String := Id.run do
       else block := some (ls.push line)
   return blocks
 
+-- Pastes a block into the REPL as a page says, a click in it, a paste,
+-- Enter, and waits for its runs to end: the desktop after, and how they
+-- ended.
+def pasteBlock (svc : Services) (d : Desktop) (b : String) : IO (Desktop × List Event) := do
+  let some w := winTitled d "REPL" | throw (IO.userError "no REPL")
+  let (x, y) := (w.bodyX + 10, w.bodyY + 10)
+  let (d, runs) ← feed svc d {} [.press x y, .release x y, .paste b, .key .enter {}]
+  let (d, _, ended) ← settle svc d runs
+  return (d, ended)
+
 def testPictures (c : Canvas) (svc : Services) : IO Unit := do
   IO.println "pictures, pasted from docs/explore/pictures.md:"
   let page ← IO.FS.readFile (projectRoot / "docs" / "explore" / "pictures.md")
   let mut d := steps start [.tick ⟨10, 8, 30⟩]
   for b in leanBlocks page do
-    let some w := winTitled d "REPL" | throw (IO.userError "no REPL")
-    let (x, y) := (w.bodyX + 10, w.bodyY + 10)
-    let (d', runs) ← feed svc d {} [.press x y, .release x y, .paste b, .key .enter {}]
-    let (d', _, ended) ← settle svc d' runs
+    let (d', ended) ← pasteBlock svc d b
     d := d'
     IO.println s!"  {((b.splitOn "\n").headD "").quote}: {ended.map (·.showDone)}; \
       focus on {focused d}"

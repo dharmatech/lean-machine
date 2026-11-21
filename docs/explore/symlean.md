@@ -121,23 +121,11 @@ example (x : ℝ) (h0 : 0 ≤ x) (h1 : x ≤ 1) : x * (1 - x) ≤ 1 / 4 := by ce
 
 ## Draw it
 
-The REPL is still the desktop's, so a picture can show what SymLean
-said. `plot` opens a window with functions drawn from x = −2 to 2:
+The REPL is still the desktop's, so it has `plot` ([Plotting functions,
+from the REPL](plotting.md)), and a picture can show what SymLean said:
 
 ```lean
-def plot (title : String) (fs : List (UInt32 × (Float → Float))) : IO Unit :=
-  launch <| App.of title () (fun _ _ => none) fun _ w h =>
-    let (x0, x1, y0, y1) := (-2.0, 2.0, -8.0, 12.0)
-    let px (x : Float) := (x - x0) / (x1 - x0) * w
-    let py (y : Float) := h - (y - y0) / (y1 - y0) * h
-    let xs := (List.range 101).map fun i => x0 + (x1 - x0) * i.toFloat / 100
-    .group <| [.line 0 (py 0) w (py 0) 1 0x414868, .line (px 0) 0 (px 0) h 1 0x414868] ++
-      fs.flatMap fun (rgb, f) => (xs.zip xs.tail).map fun (a, b) =>
-        .line (px a) (py (f a)) (px b) (py (f b)) 2 rgb
-```
-
-```lean
-plot "x^3, and its derivative" [(0x7aa2f7, fun x => x * x * x), (0x9ece6a, fun x => 3 * x * x)]
+plot [("x³", fun x => x ^ 3), ("3x²", fun x => 3 * x ^ 2)] (-2, 2)
 ```
 
 - Blue is x³, green the derivative `#cas` gave, 3x²: where blue is
@@ -145,7 +133,8 @@ plot "x^3, and its derivative" [(0x7aa2f7, fun x => x * x * x), (0x9ece6a, fun x
 - The functions are typed again as `Float`s: SymLean's answers are
   about the real numbers, `ℝ`, which a computer can't evaluate.
 - Try `sin x * x ^ 2` and its derivative, `x*(cos(x)*x + 2*sin(x))`:
-  `fun x => x.sin * x * x` and `fun x => x * (x.cos * x + 2 * x.sin)`.
+  `("sin x · x²", fun x => x.sin * x ^ 2)` and
+  `("its derivative", fun x => x * (x.cos * x + 2 * x.sin))`.
 
 ## Where next
 
@@ -156,7 +145,7 @@ plot "x^3, and its derivative" [(0x7aa2f7, fun x => x * x * x), (0x9ece6a, fun x
   [its README](https://github.com/Robertboy18/SymLean).
 - How the import works, and what it costs: [Importing
   libraries](../use/repl-imports.md).
-- [Pictures, from the REPL](pictures.md): more of what `plot` draws
-  with.
+- [Plotting functions, from the REPL](plotting.md): more of what `plot`
+  does, from asymptotes to functions of your own.
 
 [↑ Explore](README.md)
