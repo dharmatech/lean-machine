@@ -60,4 +60,22 @@ the import.
 | `#cas [roots x] (x ^ 5 - x - 1 = 0)` | 0.4 s |
 | `∫ x in (0 : ℝ)..1, x * Real.exp x = 1 := by cas` | 0.6 s |
 
+## In the desktop
+
+`.lake/build/bin/desktop --libs` imports `CAS` in the desktop's own
+process, into a Lean made the way the REPLs' is, and types SymLean's
+examples into a REPL that evaluates in it. It draws that REPL to
+`.lake/test/libs-symlean.png`. Measured the same day:
+
+| What | Cost |
+| --- | --- |
+| The REPLs' Lean with `CAS` | 2.7 s, and 4.6 GB more memory (483 → 5,115 MB) |
+| Its name index, for Tab | 1.1 s more |
+| `#cas [derive x] (x ^ 3)` | 0.19 s |
+| `#cas [roots x] (x ^ 5 - x - 1 = 0)` | 0.28 s |
+| `∫ x in (0 : ℝ)..1, x * Real.exp x = 1 := by cas` | 0.54 s |
+
+That's as fast as `lake env lean`, and the desktop's own modules still
+work beside Mathlib in that Lean: `world` answers as usual.
+
 [↑ Lean Machine](../README.md)

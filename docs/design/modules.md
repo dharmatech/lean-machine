@@ -413,9 +413,10 @@ pure C functions, and the masking test's hooks into runs.cpp,
   a middle click reads the primary selection, and the world hears
   `pasteAt` ([A middle click pastes the primary selection](drawing/middle-click-pastes.md)). Also `main`, which runs the loop, or
   `Tests.all` for `--test`, or `Boids.bench` (`Apps/Boids/Bench.lean`)
-  for `--bench`.
+  for `--bench`, or `Tests.probeLibs` for `--libs`.
 - `Tests.lean`: `Tests.all`, which runs the test in each module of
-  `Tests/`, in turn, for `--test`.
+  `Tests/`, in turn, for `--test`; `Tests/Libs.lean` is the probe that
+  `--libs` runs instead.
 - `Tests/`: the tests `--test` runs, in `LeanMachine.Tests`. Nothing in
   `LeanMachine/` imports them.
   - `Show.lean`: how the tests print what they find: `Outcome.show`,
@@ -522,6 +523,12 @@ pure C functions, and the masking test's hooks into runs.cpp,
     midway, with runs.cpp's masking off, then on
     ([Masking](stopping/masking.md)). `setMasking` and `refTaken` are
     runs.cpp's, for this test.
+  - `Libs.lean`: `probeLibs`, for `--libs`, which is a probe and not
+    one of `--test`'s tests: the REPLs' Lean with SymLean's `CAS`
+    imported too, from libs/ ([libs/](../../libs/README.md)), made as
+    `importBase` makes it but with libs/'s folders on the search path
+    (`libsPath`, `importWith`), and SymLean's examples typed into a REPL
+    that evaluates in it.
 - `shim.c`: Cairo draws into an image in memory, and SDL3 shows it in
   one resizable window and hands back events, text input included, the
   wheel, the window resized, and a wake (an SDL user event), and reads

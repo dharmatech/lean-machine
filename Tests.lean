@@ -19,12 +19,14 @@ import Tests.Reload
 import Tests.ClockLive
 import Tests.Runs
 import Tests.Masking
+import Tests.Libs
 
 /-! # `--test`: every test, in turn
 
 `all` runs the test in each module of Tests/, in the order `--test` has
 always run them; what they share is in Tests/Kit.lean, and how they
-print what they find in Tests/Show.lean (docs/design/testing.md). -/
+print what they find in Tests/Show.lean (docs/design/testing.md).
+Tests/Libs.lean is a probe that `--libs` runs, not one of them. -/
 
 namespace LeanMachine.Tests
 

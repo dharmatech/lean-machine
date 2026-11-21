@@ -106,6 +106,9 @@ def main (args : List String) : IO Unit := do
     IO.println s!"the REPLs' Lean imported in {((← IO.monoNanosNow) - t0) / 1000000} ms, \
       RSS {← Tests.rssMB} MB"
     Tests.all c svc
+  | ["--libs"] =>
+    let _ ← IO.wait base
+    Tests.probeLibs c svc
   | ["--bench"] =>
     let _ ← IO.wait base
     Boids.bench
