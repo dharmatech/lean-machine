@@ -9,7 +9,7 @@ import Tests
 -- A desktop as a value. `World.step` and `Desktop.view` are pure (in
 -- LeanMachine/); the loop here does the I/O, with `feed`
 -- (LeanMachine/Loop.lean) stepping the desktop and handing what apps ask
--- to `Runs` (LeanMachine/Runs.lean), `eval` (LeanMachine/Eval/Repl.lean)
+-- to `Runs` (LeanMachine/Runs.lean), `eval` (LeanMachine/Eval/Line.lean)
 -- evaluating Lean, and `render` (LeanMachine/Host.lean) the only code
 -- that draws. The tests for `--test` are in Tests/, and Tests.lean runs
 -- them all (`Tests.all`).
@@ -96,10 +96,11 @@ def main (args : List String) : IO Unit := do
   -- The REPLs' Lean is imported in the background; the first line waits
   -- for it.
   let t0 ← IO.monoNanosNow
-  let base ← startBase
-  let svc : Services := { wake := Host.wake, eval := LeanMachine.eval base,
+  let leans ← Leans.start projectRoot
+  let base ← leans.base
+  let svc : Services := { wake := Host.wake, eval := LeanMachine.eval leans,
                           copy := Host.setClipboard, select := Host.setPrimarySelection,
-                          reload := LeanMachine.reload base, root := projectRoot }
+                          reload := LeanMachine.reload leans, root := projectRoot }
   match args with
   | ["--test"] =>
     let _ ← IO.wait base
@@ -108,7 +109,7 @@ def main (args : List String) : IO Unit := do
     Tests.all c svc
   | ["--libs"] =>
     let _ ← IO.wait base
-    Tests.probeLibs c svc
+    Tests.probeLibs c svc leans
   | ["--bench"] =>
     let _ ← IO.wait base
     Boids.bench

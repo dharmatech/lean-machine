@@ -13,7 +13,8 @@ It holds three small files, not the libraries' code:
 - [lean-toolchain](lean-toolchain): the desktop's own Lean, since a
   library's compiled files only work with the Lean that built them
 
-The REPLs can't import these yet.
+A REPL whose first input is `import CAS` has SymLean:
+[Importing libraries](../docs/use/repl-imports.md).
 
 ## SymLean
 
@@ -63,9 +64,13 @@ the import.
 ## In the desktop
 
 `.lake/build/bin/desktop --libs` imports `CAS` in the desktop's own
-process, into a Lean made the way the REPLs' is, and types SymLean's
-examples into a REPL that evaluates in it. It draws that REPL to
-`.lake/test/libs-symlean.png`. Measured the same day:
+process, as a REPL whose first line is `import CAS` does, and types
+SymLean's examples into such a REPL. It draws that REPL to
+`.lake/test/libs-symlean.png`, and checks that a REPL in the desktop's
+own Lean still works after Mathlib is in the process (run it with
+`LEAN_ABORT_ON_PANIC=1`: [One line of imports per
+process](../docs/design/lean/one-line-of-imports.md)). Measured the
+same day:
 
 | What | Cost |
 | --- | --- |
@@ -74,6 +79,7 @@ examples into a REPL that evaluates in it. It draws that REPL to
 | `#cas [derive x] (x ^ 3)` | 0.19 s |
 | `#cas [roots x] (x ^ 5 - x - 1 = 0)` | 0.28 s |
 | `∫ x in (0 : ℝ)..1, x * Real.exp x = 1 := by cas` | 0.54 s |
+| A second Lean with `CAS` in it (and Std's HashMap) | 6 s, and 5.2 GB more |
 
 That's as fast as `lake env lean`, and the desktop's own modules still
 work beside Mathlib in that Lean: `world` answers as usual.

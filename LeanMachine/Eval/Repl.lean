@@ -3,10 +3,11 @@ import LeanMachine.Eval.Names
 
 /-! # A REPL's Lean
 
-`startBase` imports the desktop's own Lean in the background, and every
-REPL starts from it. `eval` evaluates a line in a REPL's Lean, on the
-calling thread, with `runCommands`, and makes the `Env` after it
-(`Env.of`), which carries the line's tokenizer and completion. -/
+What a REPL's Lean is (`Held`), and how commands are elaborated in it,
+on the calling thread (`runCommands`), and what they said (`saidOf`).
+`Env.of` makes the `Env` a REPL keeps, which carries the line's
+tokenizer and completion. Where a REPL's Lean comes from is
+Eval/Leans.lean, and how a line is evaluated, Eval/Line.lean. -/
 
 namespace LeanMachine
 open Lean Elab
@@ -35,9 +36,12 @@ def replImports : Array Name :=
 @[extern "sv_finishing"] opaque finishing : IO Unit
 
 -- What a REPL's `LeanState` is: Lean's command state, and the index.
+-- `fresh`: no command has been elaborated in it yet, as at the top of a
+-- file, where imports may still come (Eval/Line.lean).
 structure Held where
   cmd : Command.State
   names : Task NameIndex
+  fresh : Bool := true
   deriving Nonempty
 
 private unsafe def LeanState.ofHeldImpl (h : Held) : LeanState := unsafeCast h
@@ -51,6 +55,18 @@ def Env.of (h : Held) : Env :=
   { state := .ofHeld h, tokens := lexLine h.cmd table, tokensFrom := lexFrom h.cmd table,
     complete := completeIn h.cmd h.names table }
 
+-- `env` with a state for every environment extension there is now.
+-- Lean keeps one list of extensions for the whole process, and an import
+-- can add to it: Mathlib's do, and its linters, which every command runs,
+-- read them. A Lean imported before that has no state for them, and Lean
+-- panics when a linter reads one ("invalid environment extension has
+-- been accessed"), as Lean assumes one line of imports per process. Lean
+-- grows an environment's states itself after each import, with a private
+-- function: this is that function, called by its compiled name, which
+-- holds for the Lean the desktop is built with (lean-toolchain).
+@[extern "l___private_Lean_Environment_0__Lean_ensureExtensionsArraySize___boxed"]
+opaque withAllExtensions (env : Environment) : IO Environment
+
 -- Parses and elaborates the commands in `ictx` one at a time, on this
 -- thread, from `ps` on, and returns the state after them, what they
 -- said, and whether a stop came (`cancel` set): then no command after
@@ -60,6 +76,7 @@ def Env.of (h : Held) : Env :=
 partial def elabCommands (ictx : Parser.InputContext) (ps : Parser.ModuleParserState)
     (cancel : IO.CancelToken) (s : Command.State) (said : Array Message := #[]) :
     IO (Command.State × Array Message × Bool) := do
+  let s := { s with env := ← withAllExtensions s.env }
   let scope := s.scopes.head!
   let (cmd, ps', parsed) := Parser.parseCommand ictx
     { env := s.env, options := scope.opts, currNamespace := scope.currNamespace,
@@ -85,24 +102,6 @@ def runCommands (s : Command.State) (src : String) (cancel : IO.CancelToken) :
     IO (Command.State × Array Message × Bool) :=
   elabCommands (Parser.mkInputContext src "<repl>") {} cancel s
 
--- The desktop's own Lean, and the index of the names it imported, which
--- is ready a little later.
--- `Elab.async` off keeps elaboration on the calling thread; no info trees
--- are kept, as nothing reads them.
-unsafe def importBase : IO Held := do
-  initSearchPath sysroot [(← IO.appDir) / ".." / "lib" / "lean"]
-  enableInitializersExecution
-  let env ← importModules (replImports.map ({ module := · })) {}
-    (trustLevel := 1024) (loadExts := true)
-  let opts := Elab.async.set {} false
-  let s := { Command.mkState (withSafepoints env) {} opts with infoState.enabled := false }
-  let cmd := (← runCommands s "open LeanMachine" (← IO.CancelToken.new)).1
-  return { cmd, names := Task.spawn fun _ => nameIndex env }
-
--- Starts importing the desktop's own Lean, on a thread of its own.
-def startBase : BaseIO (Task (Except IO.Error Held)) :=
-  IO.asTask (prio := .dedicated) (unsafe importBase)
-
 -- What Lean said, in the order it said it. `shift` is how many
 -- characters were put in front of the first line. Where a source of
 -- several lines (`several`) went wrong, the line is said too.
@@ -116,23 +115,5 @@ def saidOf (msgs : Array Message) (shift : Nat) (several : Bool) : IO (List Said
       | .information => .info text
       | .warning => .warning s!"{at_}{text}"
       | .error => .error s!"{at_}{text}"
-
--- Evaluates a line in `env` (`none`: the desktop's own Lean). A line
--- that is a term is evaluated as `#eval` would; anything else is
--- elaborated as commands. Once `cancel` is set, the line stops cleanly
--- if Lean sees it: what Lean said, without the interruption itself.
-def eval (base : Task (Except IO.Error Held)) (src : String)
-    (env : Option Env) (cancel : IO.CancelToken) : IO Outcome := do
-  let h ← match env with
-    | some e => pure e.state.held
-    | none => IO.ofExcept (← IO.wait base)
-  let s := h.cmd
-  let isTerm := (Parser.runParserCategory s.env `term src).isOk
-  let pre := if isTerm then "#eval " else ""
-  let (s, msgs, stopped) ← runCommands s (pre ++ src) cancel
-  let said ← saidOf msgs pre.length (src.contains '\n')
-  if stopped then
-    return .stopped (said.filter fun | .error e => !(e.splitOn stopDetails).length > 1 | _ => true) true
-  return .evaluated said (Env.of { h with cmd := { s with traceState := {} } })
 
 end LeanMachine

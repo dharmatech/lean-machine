@@ -1,4 +1,4 @@
-import LeanMachine.Eval.Repl
+import LeanMachine.Eval.Leans
 
 /-! # Reloading an app from its file
 
@@ -42,9 +42,9 @@ def appsIn (env : Environment) : List Name :=
 -- meet an earlier reload's. A file the desktop's Lean imported can't be
 -- reloaded: its declarations are there already, compiled. Stops as
 -- `eval` does once `cancel` is set.
-def reload (base : Task (Except IO.Error Held)) (path src : String)
+def reload (leans : Leans) (path src : String)
     (cancel : IO.CancelToken) : IO (Outcome × List (Name × App)) := do
-  let h ← IO.ofExcept (← IO.wait base)
+  let h ← IO.ofExcept (← IO.wait (← leans.base))
   let have_ := h.cmd.env.header.moduleNames
   let self := moduleOf path
   if have_.contains self then
@@ -63,7 +63,7 @@ def reload (base : Task (Except IO.Error Held)) (path src : String)
   let (s, msgs, stopped) ← elabCommands ictx ps cancel s
   if stopped then return (.stopped [] true, [])
   let said ← remarksOf msgs
-  let env := Env.of { h with cmd := { h.cmd with env := s.env } }
+  let env := Env.of { h with cmd := { h.cmd with env := s.env }, fresh := false }
   if msgs.any (·.severity == .error) then return (.reloaded said env [], [])
   let mut apps := #[]
   let mut more := #[]

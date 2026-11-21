@@ -371,19 +371,35 @@ pure C functions, and the masking test's hooks into runs.cpp,
     after the rest. The names imported are indexed by namespace once, in
     a task of its own after the import (`nameIndex`), and every REPL
     shares the index.
-  - `Repl.lean`: `startBase` imports the REPLs' Lean (`replImports`:
-    `Init`, `LeanMachine.Ambient`, `LeanMachine.Text`,
-    `LeanMachine.Slider` and Boids' simulation,
-    `LeanMachine.Apps.Boids.Flock`; not the apps) on a thread of its own
-    as the desktop starts, and opens `LeanMachine`. `eval` takes a line,
-    wraps it in `#eval` if it parses as a term, and elaborates it on the
-    calling thread with `runCommands`, its own loop over Lean's parser
-    and `elabCommandTopLevel`, with the run's cancel token; once it's
-    set, no more commands are elaborated and the line has stopped,
-    cleanly. What Lean said comes back as `Said`s (`saidOf`), with
-    the column, and the line too for a source of several. An `Env` holds Lean's `Command.State`, the environment and
-    the scopes left open, with `lexLine` and `completeIn` over it
-    (`Env.of`).
+  - `Repl.lean`: what a REPL's Lean is: `Held`, Lean's
+    `Command.State` and the name index, and whether it's `fresh`, with
+    no command elaborated in it yet. `runCommands` elaborates on the
+    calling thread, with its own loop over Lean's parser and
+    `elabCommandTopLevel` and the run's cancel token; once it's set, no
+    more commands are elaborated and the line has stopped, cleanly.
+    Before each command, `withAllExtensions` gives the environment a
+    state for every extension the process has, with Lean's private
+    function called by its compiled name ([One line of imports per
+    process](lean/one-line-of-imports.md)). What Lean said comes back as
+    `Said`s (`saidOf`), with the column, and the line too for a source
+    of several. An `Env` holds a `Held`, with `lexLine` and `completeIn`
+    over it (`Env.of`).
+  - `Leans.lean`: the Leans a REPL can start from, by the libraries
+    each adds to the REPLs' own (`replImports`: `Init`,
+    `LeanMachine.Ambient`, `LeanMachine.Text`, `LeanMachine.Slider` and
+    Boids' simulation, `LeanMachine.Apps.Boids.Flock`; not the apps),
+    with `LeanMachine` open. `Leans.start` imports the REPLs' own on a
+    thread of its own as the desktop starts; `Leans.get` hands out the
+    one for a set of libraries, importing it if it's new, one import at
+    a time, from Lean's library, the desktop's and libs/'s (`libsPath`),
+    and keeps it ([A Lean for each set of
+    imports](lean/a-lean-for-each-set-of-imports.md)). `waitOrStop`
+    waits for one until a stop.
+  - `Line.lean`: `eval` takes a REPL's input. In a fresh Lean, an input
+    that starts with imports gets the Lean for them (`evalHeader`,
+    `librariesIn`) and the rest of it is elaborated there; otherwise a
+    line that parses as a term is wrapped in `#eval`, and it's
+    elaborated with `runCommands`.
   - `Reload.lean`: `reload` refuses a file whose module (`moduleOf` its
     path) the REPLs' Lean imported, parses its header, checks that
     everything it imports is in the REPLs' Lean, and elaborates the rest
@@ -523,12 +539,15 @@ pure C functions, and the masking test's hooks into runs.cpp,
     midway, with runs.cpp's masking off, then on
     ([Masking](stopping/masking.md)). `setMasking` and `refTaken` are
     runs.cpp's, for this test.
+  - `Imports.lean`: `testImports`: REPLs whose first line imports
+    Std's HashMap: stopped by Ctrl+C while the import goes on, then
+    importing it again, using it, and an `import` after the first input;
+    a second REPL sharing that Lean; and imports that can't be had.
   - `Libs.lean`: `probeLibs`, for `--libs`, which is a probe and not
-    one of `--test`'s tests: the REPLs' Lean with SymLean's `CAS`
-    imported too, from libs/ ([libs/](../../libs/README.md)), made as
-    `importBase` makes it but with libs/'s folders on the search path
-    (`libsPath`, `importWith`), and SymLean's examples typed into a REPL
-    that evaluates in it.
+    one of `--test`'s tests: the Lean with SymLean's `CAS` from libs/
+    ([libs/](../../libs/README.md)), SymLean's examples typed into a REPL
+    whose first line is `import CAS`, a REPL in the desktop's own Lean
+    after that, and what a second Lean with `CAS` costs.
 - `shim.c`: Cairo draws into an image in memory, and SDL3 shows it in
   one resizable window and hands back events, text input included, the
   wheel, the window resized, and a wake (an SDL user event), and reads

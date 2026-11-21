@@ -1,4 +1,4 @@
-import LeanMachine.Eval.Repl
+import LeanMachine.Eval.Line
 import LeanMachine.Eval.Reload
 
 /-! # Eval: Lean in the desktop's own process
@@ -7,7 +7,9 @@ With its parts in Eval/, the only modules that import Lean. A REPL's
 `Env` holds Lean's command state: the environment and the scopes its
 lines leave open, and the tokenizer and completion that read them. The
 desktop's own Lean imports Init and the desktop's modules once, in the
-background, with `LeanMachine` open; every REPL starts from it.
+background, with `LeanMachine` open; every REPL starts from it, or from
+one that also imports the libraries its first input names, made once
+and shared.
 
 A line is elaborated on the calling thread, which is a run's, so that a
 stop reaches it and the run's ambient is there. `Elab.process` won't do:
@@ -22,8 +24,9 @@ stop is offered (LeanMachine/Safepoint.lean).
 
 The parts: Eval/Safepoints.lean, the extra compiler pass;
 Eval/Tokens.lean, a line's tokens; Eval/Names.lean, completion;
-Eval/Repl.lean, a REPL's Lean and `eval`; Eval/Reload.lean, an app
-reloaded from its file. `projectRoot` stays here: it's two folders up
+Eval/Repl.lean, a REPL's Lean and its commands; Eval/Leans.lean, the
+Leans a REPL can start from; Eval/Line.lean, `eval`, imports included;
+Eval/Reload.lean, an app reloaded from its file. `projectRoot` stays here: it's two folders up
 from this file, so it can't move into Eval/. -/
 
 namespace LeanMachine

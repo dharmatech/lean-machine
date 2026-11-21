@@ -11,5 +11,7 @@
 - [Copying from the REPL](copying-from-the-repl.md)
 - [The REPL scrolls back to an entry and a row](scrolling-back.md)
 - [Reading an environment from two threads](environment-two-threads.md)
+- [A Lean for each set of imports](a-lean-for-each-set-of-imports.md)
+- [One line of imports per process](one-line-of-imports.md)
 
 [↑ Design](../README.md)

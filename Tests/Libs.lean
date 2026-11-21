@@ -3,33 +3,13 @@ import Tests.Kit
 /-! # `--libs`: SymLean in the desktop's own process
 
 A probe, not one of `--test`'s tests: the REPLs' Lean with SymLean's
-`CAS` imported too, from libs/ (libs/README.md), SymLean's examples
-typed into a REPL, and what that costs. It needs libs/ built, and says
+`CAS` imported too, from libs/ (libs/README.md), as a REPL whose first
+line is `import CAS` gets it (Eval/Leans.lean); SymLean's examples typed
+into such a REPL; and what that costs. It needs libs/ built, and says
 how to build it if it isn't. -/
 
 namespace LeanMachine.Tests
 open Lean Elab
-
--- The folders of compiled files that libs/ built, one per package, which
--- `lake env` puts on Lean's search path; none if libs/ isn't built.
-def libsPath : IO (List System.FilePath) := do
-  let pkgs := projectRoot / "libs" / ".lake" / "packages"
-  unless ← pkgs.isDir do return []
-  (← pkgs.readDir).toList.filterMapM fun e => do
-    let lib := e.path / ".lake" / "build" / "lib" / "lean"
-    return if ← lib.isDir then some lib else none
-
--- The REPLs' Lean, made as `importBase` makes it, with `extra` imported
--- too, from the search path with `path` added.
-unsafe def importWith (extra : Array Name) (path : List System.FilePath) : IO Held := do
-  initSearchPath sysroot ([(← IO.appDir) / ".." / "lib" / "lean"] ++ path)
-  enableInitializersExecution
-  let env ← importModules ((replImports ++ extra).map ({ module := · })) {}
-    (trustLevel := 1024) (loadExts := true)
-  let opts := Elab.async.set {} false
-  let s := { Command.mkState (withSafepoints env) {} opts with infoState.enabled := false }
-  let cmd := (← runCommands s "open LeanMachine" (← IO.CancelToken.new)).1
-  return { cmd, names := Task.spawn fun _ => nameIndex env }
 
 -- What Lean said, its first two lines, and how many more there are.
 def briefOf (s : Said) : String :=
@@ -42,7 +22,8 @@ def briefOf (s : Said) : String :=
 -- SymLean's examples (its README's), and two lines that need the
 -- desktop's own modules and Mathlib.
 def symleanLines : List String :=
-  ["#cas [derive x] (x ^ 3)",
+  ["import CAS",
+   "#cas [derive x] (x ^ 3)",
    "#cas (gamma (5/2))",
    "#cas [roots x] (x ^ 5 - x - 1 = 0)",
    "example (x : ℝ) (hx : x ≠ 0) : x / x = 1 := by cas",
@@ -51,19 +32,20 @@ def symleanLines : List String :=
    "(2 : ℚ) / 3 + 1",
    "(·.windows.map (·.title)) <$> world"]
 
--- Imports CAS in this process, types `symleanLines` into a maximized
--- REPL that evaluates in that Lean, and says what each line took and
--- said. The REPL is drawn to libs-symlean.png.
-def probeLibs (c : Canvas) (svc : Services) : IO Unit := do
-  let path ← libsPath
+-- Imports CAS in this process, as the first REPL to ask for it would,
+-- types `symleanLines` into a maximized REPL, which gets the same Lean,
+-- and says what each line took and said. The REPL is drawn to
+-- libs-symlean.png. Then a REPL in the desktop's own Lean, after that
+-- import, and what a second Lean with CAS in it costs.
+def probeLibs (c : Canvas) (svc : Services) (leans : Leans) : IO Unit := do
+  let path ← libsPath projectRoot
   if path.isEmpty then
     IO.println "libs/ isn't built: run `lake exe cache get` and `lake build CAS` in libs/"
     return
   IO.println s!"libs/: {path.length} folders of compiled files"
   let rss0 ← rssMB
   let t0 ← IO.monoNanosNow
-  let base ← IO.asTask (prio := .dedicated) (unsafe importWith #[`CAS] path)
-  let held ← IO.ofExcept (← IO.wait base)
+  let held ← IO.ofExcept (← IO.wait (← leans.get [`CAS]))
   IO.println s!"the REPLs' Lean with CAS: imported in {← msSince t0} ms, RSS {rss0} → {← rssMB} MB"
   let t1 ← IO.monoNanosNow
   let names := held.names.get
@@ -73,7 +55,6 @@ def probeLibs (c : Canvas) (svc : Services) : IO Unit := do
   let us ← usPer 100 fun i => do
     if (env.tokens (line ++ "".pushn ' ' (i % 2))).size == 0 then IO.println "no tokens"
   IO.println s!"highlighting `{line}`: {(env.tokens line).size} tokens, {us} µs"
-  let svc := { svc with eval := LeanMachine.eval base }
   let mut d := steps start [.press 120 200, maximizeKey]
   for l in symleanLines do
     let t ← IO.monoNanosNow
@@ -87,5 +68,16 @@ def probeLibs (c : Canvas) (svc : Services) : IO Unit := do
   IO.println s!"RSS after the lines: {← rssMB} MB"
   IO.FS.createDirAll testOut
   render c d.view; shot c "libs-symlean.png"
+  -- Mathlib's linters run in every Lean once CAS is imported: in the
+  -- desktop's own, they find no state for Mathlib's extensions unless
+  -- `withAllExtensions` gave it one (LeanMachine/Eval/Repl.lean).
+  IO.println "another REPL, in the desktop's own Lean:"
+  let (_, seen) ← typedInRepl svc start ["def sq (n : Nat) := n * n", "sq 12"]
+  IO.println s!"  def sq (n : Nat) := n * n, sq 12 → {", ".intercalate (seen.map (·.showDone))}"
+  let rss1 ← rssMB
+  let t2 ← IO.monoNanosNow
+  let _ ← IO.ofExcept (← IO.wait (← leans.get [`CAS, `Std.Data.HashMap]))
+  IO.println s!"a second Lean with CAS, and Std's HashMap: {← msSince t2} ms, \
+    RSS {rss1} → {← rssMB} MB"
 
 end LeanMachine.Tests

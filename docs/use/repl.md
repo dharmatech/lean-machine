@@ -1,7 +1,9 @@
 # The REPL
 
 The REPL evaluates Lean in the desktop's own process: Init and the
-desktop's modules but its apps, with `LeanMachine` open (the apps are
+desktop's modules but its apps, and the libraries its first input
+imports, if any ([Importing libraries](repl-imports.md)), with
+`LeanMachine` open (the apps are
 values in `(← world).catalog`, by the name of their declaration:
 ``do launch ((← world).catalog.lookup `LeanMachine.clock).get!`` opens a
 clock). A line is Lean commands
@@ -47,6 +49,7 @@ More:
 
 - [Stopping a line](repl-stopping.md)
 - [Colours and Tab](repl-colours.md)
+- [Importing libraries](repl-imports.md)
 
 How it works: [Lean inside the desktop](../design/lean/README.md)
 
