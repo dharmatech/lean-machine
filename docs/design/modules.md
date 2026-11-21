@@ -559,12 +559,20 @@ pure C functions, and the masking test's hooks into runs.cpp,
   - `Imports.lean`: `testImports`: REPLs whose first line imports
     Std's HashMap: stopped by Ctrl+C while the import goes on, then
     importing it again, using it, and an `import` after the first input;
-    a second REPL sharing that Lean; and imports that can't be had.
+    a second REPL sharing that Lean; and imports that can't be had. Then
+    a file whose header imports it, reloaded in that Lean, and headers
+    a reload refuses.
+  - `Folds.lean`: `testFolds`: a trace in a REPL (Lean's
+    `Meta.synthInstance`): what Lean said, its sections, and the one
+    line the REPL shows of them.
   - `Libs.lean`: `probeLibs`, for `--libs`, which is a probe and not
     one of `--test`'s tests: the Lean with SymLean's `CAS` from libs/
     ([libs/](../../libs/README.md)), SymLean's examples typed into a REPL
-    whose first line is `import CAS`, a REPL in the desktop's own Lean
-    after that, and what a second Lean with `CAS` costs.
+    whose first line is `import CAS`, a file that imports it reloaded
+    and drawn in an editor, the blocks of docs/explore/symlean.md pasted
+    into a REPL (`pasteSymleanPage`, with Pictures.lean's
+    `leanBlocks`), a REPL in the desktop's own Lean after that, and
+    what a second Lean with `CAS` costs.
 - `shim.c`: Cairo draws into an image in memory, and SDL3 shows it in
   one resizable window and hands back events, text input included, the
   wheel, the window resized, and a wake (an SDL user event), and reads

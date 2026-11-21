@@ -1,4 +1,5 @@
 import Tests.Kit
+import Tests.Pictures
 
 /-! # `--libs`: SymLean in the desktop's own process
 
@@ -42,12 +43,35 @@ def derivesSrc : String := "import CAS
 example (x : ℝ) (hx : x ≠ 0) : x / x = 1 := by cas
 "
 
+-- Every `lean` block of docs/explore/symlean.md, pasted into a new,
+-- maximized REPL as the page says (it gets the Lean with CAS already
+-- imported): what came back from each, and the desktop after them all,
+-- the plot in front (explore-symlean.png).
+def pasteSymleanPage (c : Canvas) (svc : Services) : IO Unit := do
+  IO.println "the blocks of docs/explore/symlean.md, pasted into a REPL:"
+  let page ← IO.FS.readFile (projectRoot / "docs" / "explore" / "symlean.md")
+  let mut d := steps start [.tick ⟨10, 8, 30⟩, .press 120 200, maximizeKey]
+  for b in leanBlocks page do
+    let some w := winTitled d "REPL" | throw (IO.userError "no REPL")
+    let (x, y) := (w.bodyX + 10, w.bodyY + 10)
+    let t ← IO.monoNanosNow
+    let (d', runs) ← feed svc d {} [.press x y, .release x y, .paste b, .key .enter {}]
+    let (d', _, ended) ← settle svc d' runs
+    d := d'
+    IO.println s!"  {((b.splitOn "\n").headD "").quote} ({← msSince t} ms)"
+    for e in ended do
+      match e with
+      | .done _ _ (.evaluated said _) _ => for s in said do IO.println s!"    {briefOf s}"
+      | e => IO.println s!"    {e.showDone}"
+  IO.println s!"  windows: {d.now.windows.map (·.title)}"
+  render c d.view; shot c "explore-symlean.png"
+
 -- Imports CAS in this process, as the first REPL to ask for it would,
 -- types `symleanLines` into a maximized REPL, which gets the same Lean,
 -- and says what each line took and said. The REPL is drawn to
--- libs-symlean.png. Then a file that imports CAS, reloaded; a REPL in
--- the desktop's own Lean, after that import; and what a second Lean with
--- CAS in it costs.
+-- libs-symlean.png. Then a file that imports CAS, reloaded; the blocks
+-- of docs/explore/symlean.md, pasted; a REPL in the desktop's own Lean,
+-- after that import; and what a second Lean with CAS in it costs.
 def probeLibs (c : Canvas) (svc : Services) (leans : Leans) : IO Unit := do
   let path ← libsPath projectRoot
   if path.isEmpty then
@@ -94,6 +118,7 @@ def probeLibs (c : Canvas) (svc : Services) (leans : Leans) : IO Unit := do
   IO.println s!"  in an editor, Ctrl+R: {e.note.quote}"
   render c (.group [.rect 0 0 ({} : Screen).w ({} : Screen).h 0 0x1a1b26, e.view 900 400])
   shot c "libs-editor.png"
+  pasteSymleanPage c svc
   -- Mathlib's linters run in every Lean once CAS is imported: in the
   -- desktop's own, they find no state for Mathlib's extensions unless
   -- `withAllExtensions` gave it one (LeanMachine/Eval/Repl.lean).

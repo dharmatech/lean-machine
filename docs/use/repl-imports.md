@@ -67,6 +67,9 @@ The REPL has no shortcut for typing `ℝ` or `≠`: paste lines that use
 them. What `#cas` says under its answer comes folded into one line,
 `[CAS.Command.details] More details ▸ 49 lines`.
 
+More to paste, with what each shows: [Algebra with proofs: SymLean in
+the REPL](../explore/symlean.md).
+
 A file may start with `import CAS` too: Derive.lean, in the desktop's
 folder, does. Open it in the editor, press Ctrl+R, and put the cursor
 on the `#cas` line to see the answer.
