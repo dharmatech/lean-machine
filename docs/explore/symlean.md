@@ -272,7 +272,27 @@ plot [g, G] (-2, 1.5) (marks := [.area 0 1])
   out as 1 from the curve, which is G(1) − G(0); `integral_x_exp`, in
   [Proofs](#proofs) above, proved it is exactly 1.
 
-## Where next
+## A tangent that slides
+
+```lean
+def tangent (f : Expr (Fin 1)) (p : String → Float) (v : Float) : Float :=
+  let a := p "a"
+  toFloat (fun _ => a) f + toFloat (fun _ => a) (d f x) * (v - a)
+```
+
+```lean
+plot [Plot.curve f, Plot.curve ("tangent at a", tangent f)] (-4, 4) (sliders := [("a", -4, 4, 1)])
+```
+
+- `tangent f` is the line that touches `f` at x = a, with the slope
+  SymLean's derivative has there. It reads a from the slider under the
+  plot ([Plotting functions](plotting.md#sliders) has more on sliders).
+- Drag a: the line slides along `f`, always touching it. Where `f` is
+  flat it lies flat too: there `d f x` is 0, as the green curve showed
+  above.
+- `Plot.curve` puts two kinds of curve in one list: an expression, and
+  a labelled function of the sliders and x.
+
 
 - The same in a file: open Derive.lean in the editor and press Ctrl+R;
   put the cursor on the `#cas` line to see the answer

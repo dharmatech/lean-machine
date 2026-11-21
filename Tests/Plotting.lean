@@ -1,4 +1,5 @@
 import Tests.Pictures
+import LeanMachine.Plot
 
 /-! # `--test`: plotting
 
@@ -14,7 +15,10 @@ last plot is then moved about, saying what it shows after each move:
 the pointer over it (`plot-hover.png`), a drag (`plot-pan.png`), the
 wheel in at the middle and out over the x labels (`plot-zoom.png`),
 Home, and undo after the drag and after the zooms, which the drag's
-step takes back too. Last, what an undo takes back of the pastes. -/
+step takes back too. Then the sliders, each plot alone on the desktop:
+a press on a track, a drag along another (`plot-sliders.png`), undo
+twice, and c set above and below 0, taking x² + c's roots away and
+back. Last, what an undo takes back of the pastes. -/
 
 namespace LeanMachine.Tests
 
@@ -66,6 +70,36 @@ def testPlotting (c : Canvas) (svc : Services) : IO Unit := do
     IO.println s!"  Home: {shows (steps zoomed [.key .home {}])}"
     IO.println s!"  undo after the drag: {shows (panned.step undoKey)}"
     IO.println s!"  undo after the zooms: {shows (zoomed.step undoKey)}"
+  -- The sliders, each plot alone on the desktop: presses and a drag on
+  -- their tracks, then undo.
+  let alone (title : String) : Option (Desktop × Win) := (winTitled d title).map fun w =>
+    ({ d with now := { d.now with windows := [w], focus := w.id } }, w)
+  -- Where slider `k` of `n` is, `t` of the way along its track, as
+  -- Plot.sliderRow places them for names of one letter.
+  let onTrack (w : Win) (n k : Nat) (t : Float) : Float × Float :=
+    let labelW := 11 * monoAdvance Plot.legendSize
+    let x := w.bodyX + 12 + labelW + Slider.knob + t * (w.bodyW - 36 - labelW - 2 * Slider.knob)
+    (x, w.bodyY + w.bodyH - (6 + 28 * n.toFloat) + 4 + 28 * k.toFloat + Slider.height / 2)
+  let shows (d : Desktop) (title : String) : String :=
+    ((winTitled d title).map (s!"{·.texts}")).getD "no window"
+  if let some (one, w) := alone "a sin(bx)" then
+    let (ax, ay) := onTrack w 2 0 0.75
+    let (bx0, by_) := onTrack w 2 1 0.25
+    let (bx1, _) := onTrack w 2 1 0.75
+    let pressed := steps one (click ax ay)
+    IO.println s!"  a pressed three quarters along: {shows pressed w.title}"
+    let dragged := steps pressed [.press bx0 by_, .motion bx1 by_, .release bx1 by_]
+    IO.println s!"  b dragged from a quarter to three quarters: {shows dragged w.title}"
+    render c dragged.view; shot c "plot-sliders.png"
+    let undone := dragged.step undoKey
+    IO.println s!"  undo: {shows undone w.title}"
+    IO.println s!"  undo again: {shows (undone.step undoKey) w.title}"
+  if let some (one, w) := alone "x² + c" then
+    let at_ (c : Float) := onTrack w 1 0 ((c + 4) / 6)
+    let (x1, y) := at_ 1
+    let (x2, _) := at_ (-1)
+    IO.println s!"  c set to 1: {shows (steps one (click x1 y)) w.title}"
+    IO.println s!"  c set to −1: {shows (steps one (click x2 y)) w.title}"
   IO.println s!"  undo: windows {(d.step undoKey).now.windows.map (·.title)}"
 
 end LeanMachine.Tests

@@ -88,7 +88,14 @@ pure C functions, and the masking test's hooks into runs.cpp,
   with a label, a dot at each root of a curve in the view (`zeros`,
   found with the samples by `crossings` and `bisect`), and an area
   shaded from y = 0 to a curve, a pixel-wide box per sample, labelled
-  in the legend with its size (`integral`, Simpson's rule). `layout` places the curves' box, which `heard` uses too:
+  in the legend with its size (`integral`, Simpson's rule). `plot`'s
+  `sliders` are `Slider`s under the plot (`params`, `sliderRow`,
+  `slid`), each setting a named parameter that a curve given as
+  `fun p x => …` reads (`Curve.family`; default instances of lower
+  priority than the plain ones). Until the view is moved, the y range
+  is fitted with each slider at both ends too (`fitted`), and a slider
+  drag fixes it, so the axes stay put. `Plot.curve` mixes kinds of
+  curve in one list. `layout` places the curves' box, which `heard` uses too:
   a drag pans the view (`Grab`), the wheel zooms it about the pointer
   (`zoomed`, one axis over its labels), Home resets it; once moved, the
   y range is the state's, no longer fitted
@@ -510,7 +517,8 @@ pure C functions, and the masking test's hooks into runs.cpp,
   - `Plotting.lean`: `testPlotting`: the same for
     [the plotting worksheet](../explore/plotting.md): each plot's title
     and labels (marks' too), the plots drawn apart, what a view costs, the last plot
-    hovered, dragged, zoomed, reset and undone, and an undo.
+    hovered, dragged, zoomed, reset and undone, sliders pressed,
+    dragged and undone, and an undo.
   - `Resize.lean`: `testResize`: windows resized by an edge, a corner
     and the grip, an editor told its sizes, and a reload that keeps a
     window's size ([Resizing](world/resizing.md)).

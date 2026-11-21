@@ -82,6 +82,31 @@ plot [("sin x", fun x => x.sin)] (-1, 7) (marks := [.area 0 pi, .dot (pi / 2) 1 
   above it.
 - `.dot x y "label"` puts a dot anywhere, with a label beside it.
 
+## Sliders
+
+```lean
+plot [("a sin(bx)", fun p x => p "a" * (p "b" * x).sin)] (sliders := [("a", 0, 3, 1), ("b", 0.2, 4, 1)])
+```
+
+- Each slider under the plot sets a parameter: `("a", 0, 3, 1)` is
+  its name, the ends of its track, and where it starts. A curve that
+  takes `p` as well as `x` reads it as `p "a"`.
+- Drag a slider: the curve changes as you drag, against axes that
+  stay put. The y range was fitted to the curve with each slider at
+  its start and at both ends of its track, so it stays in view.
+- Ctrl+Shift+Z right after takes the drag back, as it does a pan.
+  Home puts back the view, and leaves the sliders where they are.
+
+```lean
+plot [("x² + c", fun p x => x * x + p "c")] (-3, 3) (marks := [.roots]) (sliders := [("c", -4, 2, -2)])
+```
+
+- Marks follow the sliders: drag c up and the roots close in on 0,
+  meet there, and vanish once c is above 0, where x² + c has no real
+  roots.
+- Try `.area (-1) 1` as a mark as well: its size in the legend changes
+  with c too.
+
 ## Your own functions
 
 ```lean

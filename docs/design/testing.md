@@ -152,7 +152,12 @@ the readout under the pointer still says the same x), the wheel three
 steps in at the middle and two out over the x labels, which leaves y
 as it was (`plot-zoom.png`), Home, which brings back the ticks it
 opened with, and undo after the drag and after the zooms, both back to
-before the drag's press. Last, what an undo takes back of the pastes.
+before the drag's press. Then the sliders, each plot alone on the
+desktop: a press three quarters along a's track (a = 2.25), b dragged
+from a quarter to three quarters (3.05, `plot-sliders.png`), undo
+twice, one drag at a time, and c set to 1 and to −1, which takes
+x² + c's roots away and brings them back at ±1. Last, what an undo
+takes back of the pastes.
 
 Between the REPL's highlighting and its runs, `--test` tries the
 editor. It prints the tokens of six lines of a file that leave a

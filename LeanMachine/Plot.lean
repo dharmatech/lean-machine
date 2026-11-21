@@ -1,4 +1,5 @@
 import LeanMachine.Ambient
+import LeanMachine.Slider
 
 /-! # Plots: functions of x, drawn as lines in a window of their own
 
@@ -26,16 +27,24 @@ value.
 Marks go over the curves (`Plot.Mark`): a dot with a label, a dot at
 each root of a curve in the view, found anew as the view moves, and the
 area between a curve and y = 0 over a stretch, shaded, with its size in
-the legend. -/
+the legend.
+
+Sliders under the plot set named parameters, which a curve can read: a
+curve given as `fun p x => p "a" * x` is redrawn as "a"'s slider is
+dragged, against axes that stay put. A drag is a step undo takes back,
+like a pan. -/
 
 namespace LeanMachine
 
 namespace Plot
 
 -- A function to plot, and what the legend calls it ("": nothing).
+-- `family` is the function for the sliders' values, each by its name;
+-- `f` is what a curve that reads no slider is.
 structure Curve where
   f : Float → Float
   label : String := ""
+  family : (String → Float) → Float → Float := fun _ => f
 
 -- A drag that pans the view: where it was pressed, and the view and
 -- the curves' box then.
@@ -69,10 +78,21 @@ class ToCurve (α : Type) where
 
 -- Default instances: in `plot [fun x => x * x]` and
 -- `plot [("x²", fun x => x * x)]` nothing else says that x is a `Float`.
-@[default_instance] instance : ToCurve (Float → Float) := ⟨fun f => { f }⟩
-@[default_instance] instance : ToCurve (String × (Float → Float)) :=
+-- Lean tries these before the ones for curves that read the sliders.
+@[default_instance high] instance : ToCurve (Float → Float) := ⟨fun f => { f }⟩
+@[default_instance high] instance : ToCurve (String × (Float → Float)) :=
   ⟨fun (label, f) => { f, label }⟩
 instance : ToCurve Plot.Curve := ⟨id⟩
+-- A curve that reads the sliders: `fun p x => p "a" * x`, where `p` is
+-- the parameters' values by name.
+@[default_instance] instance : ToCurve ((String → Float) → Float → Float) :=
+  ⟨fun family => { f := family fun _ => 0, family }⟩
+@[default_instance] instance : ToCurve (String × ((String → Float) → Float → Float)) :=
+  ⟨fun (label, family) => { f := family fun _ => 0, label, family }⟩
+
+-- A curve from anything `plot` can draw, to put different kinds in one
+-- list: `plot [Plot.curve f, Plot.curve ("tangent", fun p x => …)]`.
+def Plot.curve {α : Type} [ToCurve α] (a : α) : Plot.Curve := ToCurve.toCurve a
 
 -- A plot's state: its curves, the view (x from `x0` to `x1`, and y), and
 -- each curve's samples, `n` of them from `x0` to `x1`, for a window `n`
@@ -96,6 +116,15 @@ structure Plot where
   -- Where the curves that have a `roots` mark cross 0 in the view: each
   -- curve's place in the list, and x. Found with the samples.
   zeros : List (Nat × Float) := []
+  -- The sliders, each with its parameter's name, in order down the
+  -- window.
+  params : Array (String × Slider) := #[]
+  -- `marks` with their labels worked out for the sliders as they are.
+  shown : List Plot.Mark := []
+  -- The y range that fits the curves, with the sliders where they are,
+  -- and each also at both ends of its track: shown until a drag or the
+  -- wheel moves the view.
+  fitted : Float × Float := (-1, 1)
 
 namespace Plot
 
@@ -141,26 +170,6 @@ def crossings (f : Float → Float) (xs ys : Array Float) : List Float :=
 #guard crossings (1 / ·) #[-1, 1] #[-1, 1] == []
 #guard crossings (fun _ => 0) #[0, 1] #[0, 0] == [0]
 
--- The plot with its curves sampled at `n` points, and their roots found.
-def sampled (p : Plot) (n : Nat) : Plot :=
-  let xs := evenly p.x0 p.x1 n
-  let samples : Array FloatArray := p.curves.toArray.map fun c => ⟨xs.map c.f⟩
-  let zeros := p.marks.flatMap fun
-    | .roots i => match p.curves[i]?, samples[i]? with
-      | some c, some ys => (crossings c.f xs ys.data).map (i, ·)
-      | _, _ => []
-    | _ => []
-  { p with samples, zeros }
-
--- How many samples each curve has.
-def count (p : Plot) : Nat := (p.samples[0]?.map (·.size)).getD 0
-
--- The number of samples for a window `w` wide: one per pixel across it,
--- more than the curves' box is wide.
-def samplesFor (w : Float) : Nat := max 2 (w.toUInt64.toNat + 1)
-
--- The plot sampled again for its window, after its view moved.
-def resampled (p : Plot) : Plot := p.sampled (samplesFor p.size.1)
 
 /-! ## Numbers -/
 
@@ -222,11 +231,72 @@ def integral (f : Float → Float) (a b : Float) (n : Nat := 1000) : Float :=
 
 -- A mark with its label worked out: an area's, if it has none, is the
 -- area, from the curve.
-def Mark.labelled (curves : List Curve) : Mark → Mark
-  | .area a b i "" => match curves[i]? with
-    | some c => .area a b i s!"∫ {short a}..{short b} = {short (integral c.f a b)}"
+def Mark.labelled (fs : List (Float → Float)) : Mark → Mark
+  | .area a b i "" => match fs[i]? with
+    | some f => .area a b i s!"∫ {short a}..{short b} = {short (integral f a b)}"
     | none => .area a b i ""
   | m => m
+
+-- A y range for these values, NaN and infinities left out. It is the
+-- values' whole range, but no further than one spread (the middle 90%
+-- of them) past that middle 90%: so x³ is seen whole, and `tan` and
+-- `1/x`, whose few big values near an asymptote are nearly all of their
+-- range, keep the shape of the rest. Padded by 5% each way.
+def fit (ys : Array Float) : Float × Float :=
+  let fin := (ys.filter (·.isFinite)).qsort (· < ·)
+  if fin.isEmpty then (-1, 1) else
+  let at_ (q : Float) := fin[(q * (fin.size - 1).toFloat).round.toUInt64.toNat]!
+  let (q5, q95) := (at_ 0.05, at_ 0.95)
+  let spread := q95 - q5
+  let lo := max fin[0]! (q5 - spread)
+  let hi := min fin.back! (q95 + spread)
+  let (lo, hi) := if hi - lo ≤ 1e-9 * max 1 (max lo.abs hi.abs) then (lo - 1, hi + 1)
+    else let pad := 0.05 * (hi - lo); (lo - pad, hi + pad)
+  if (hi - lo).isFinite then (lo, hi) else (-1, 1)
+
+#guard fit #[0, 1] == (-0.05, 1.05)
+#guard fit #[3, 3, 3] == (2, 4)
+#guard fit #[] == (-1, 1)
+
+/-! ## Sampling -/
+
+-- A parameter's value: its slider's, by name; 0 if there's none.
+def value (p : Plot) (name : String) : Float :=
+  ((p.params.find? (·.1 == name)).map (·.2.value)).getD 0
+
+-- The curves' functions for the sliders as they are.
+def funcs (p : Plot) : List (Float → Float) := p.curves.map (·.family p.value)
+
+-- The plot with its curves sampled at `n` points, their roots found,
+-- and its marks' labels worked out.
+def sampled (p : Plot) (n : Nat) : Plot :=
+  let xs := evenly p.x0 p.x1 n
+  let fs := p.funcs
+  let samples : Array FloatArray := fs.toArray.map fun f => ⟨xs.map f⟩
+  let zeros := p.marks.flatMap fun
+    | .roots i => match fs[i]?, samples[i]? with
+      | some f, some ys => (crossings f xs ys.data).map (i, ·)
+      | _, _ => []
+    | _ => []
+  -- Fitted again only while the view is: the y range doesn't move under a
+  -- slider being dragged.
+  let fitted := if p.y.isSome then p.fitted else
+    let few := evenly p.x0 p.x1 200
+    let ends := p.params.toList.flatMap fun (name, s) => [s.lo, s.hi].map fun v =>
+      p.curves.toArray.map fun c => few.map (c.family fun n => if n == name then v else p.value n)
+    fit (samples.foldl (fun all s => all ++ s.data) #[] ++
+      ends.foldl (fun all cs => cs.foldl (· ++ ·) all) #[])
+  { p with samples, zeros, fitted, shown := p.marks.map (·.labelled fs) }
+
+-- How many samples each curve has.
+def count (p : Plot) : Nat := (p.samples[0]?.map (·.size)).getD 0
+
+-- The number of samples for a window `w` wide: one per pixel across it,
+-- more than the curves' box is wide.
+def samplesFor (w : Float) : Nat := max 2 (w.toUInt64.toNat + 1)
+
+-- The plot sampled again for its window, after its view moved.
+def resampled (p : Plot) : Plot := p.sampled (samplesFor p.size.1)
 
 /-! ## Ticks -/
 
@@ -287,26 +357,6 @@ def ticks (lo hi : Float) (want : Float) : List (Float × String) :=
 
 /-! ## Ranges -/
 
--- A y range for these values, NaN and infinities left out. It is the
--- values' whole range, but no further than one spread (the middle 90%
--- of them) past that middle 90%: so x³ is seen whole, and `tan` and
--- `1/x`, whose few big values near an asymptote are nearly all of their
--- range, keep the shape of the rest. Padded by 5% each way.
-def fit (ys : Array Float) : Float × Float :=
-  let fin := (ys.filter (·.isFinite)).qsort (· < ·)
-  if fin.isEmpty then (-1, 1) else
-  let at_ (q : Float) := fin[(q * (fin.size - 1).toFloat).round.toUInt64.toNat]!
-  let (q5, q95) := (at_ 0.05, at_ 0.95)
-  let spread := q95 - q5
-  let lo := max fin[0]! (q5 - spread)
-  let hi := min fin.back! (q95 + spread)
-  let (lo, hi) := if hi - lo ≤ 1e-9 * max 1 (max lo.abs hi.abs) then (lo - 1, hi + 1)
-    else let pad := 0.05 * (hi - lo); (lo - pad, hi + pad)
-  if (hi - lo).isFinite then (lo, hi) else (-1, 1)
-
-#guard fit #[0, 1] == (-0.05, 1.05)
-#guard fit #[3, 3, 3] == (2, 4)
-#guard fit #[] == (-1, 1)
 
 -- An x range to plot over: from left to right, and not empty.
 def range (xs : Float × Float) : Float × Float :=
@@ -323,8 +373,7 @@ def usable (lo hi : Float) : Bool :=
   (hi - lo).isFinite && hi - lo > 1e-9 * max 1e-300 (max lo.abs hi.abs) && hi - lo < 1e15
 
 -- The y range the plot shows.
-def yRange (p : Plot) : Float × Float :=
-  p.y.getD (fit (p.samples.foldl (init := #[]) fun all s => all ++ s.data))
+def yRange (p : Plot) : Float × Float := p.y.getD p.fitted
 
 /-! ## Layout -/
 
@@ -345,9 +394,19 @@ structure Layout where
   xe : Int
   ye : Int
 
+-- How tall the sliders' rows under the plot are, all together.
+def strip (p : Plot) : Float := if p.params.isEmpty then 0 else 6 + 28 * p.params.size.toFloat
+
+-- Where the `k`th slider's label and track go, in a window w by h.
+def sliderRow (p : Plot) (w h : Float) (k : Nat) : Float × Rect :=
+  let names := p.params.foldl (fun n (name, _) => max n name.length) 0
+  let labelW := (names + 10).toFloat * monoAdvance legendSize
+  let y := h - p.strip + 4 + 28 * k.toFloat
+  (y, ⟨12 + labelW, y, max 20 (w - 36 - labelW), Slider.height⟩)
+
 def layout (p : Plot) (w h : Float) : Layout :=
   let (y0, y1) := p.yRange
-  let (top, bottom) := (10.0, h - 24)
+  let (top, bottom) := (10.0, h - 24 - p.strip)
   let yWant := (bottom - top) / 40
   let yTicks := ticks y0 y1 yWant
   let widest := yTicks.foldl (init := 1) fun k (_, s) => max k s.length
@@ -469,7 +528,7 @@ def readout (p : Plot) (l : Layout) (hx hy : Float) : List Picture :=
   let b := l.box
   let x := l.xAt hx
   let places (e : Int) : Nat := (2 - e).toNat
-  let values := p.curves.zipIdx.map fun (c, i) => (c.label, c.f x, i)
+  let values := (p.curves.zip p.funcs).zipIdx.map fun ((c, f), i) => (c.label, f x, i)
   let dots := values.filterMap fun (_, v, i) =>
     let y := l.py v
     if y.isFinite && b.y ≤ y && y ≤ b.y + b.h then some (Picture.circle hx y 4 (colour i))
@@ -536,7 +595,7 @@ def draw (p : Plot) (w h : Float) : Picture :=
   let chars := ((b.w - 60) / monoAdvance legendSize).toUInt64.toNat
   let named : List (Swatch × String) := p.curves.zipIdx.filterMap (fun (c, i) =>
     if c.label == "" then none else some (.line (colour i), cut c.label chars)) ++
-    p.marks.filterMap fun
+    p.shown.filterMap fun
       | .area _ _ i label =>
         if label == "" then none else some (.box (blend (colour i) areaRgb 0.35), cut label chars)
       | _ => none
@@ -547,8 +606,13 @@ def draw (p : Plot) (w h : Float) : Picture :=
   let readout := match p.hover, p.grab with
     | some (hx, hy), none => p.readout l hx hy
     | _, _ => []
+  -- Each slider: its name and value, and its track.
+  let sliders := p.params.toList.zipIdx.flatMap fun ((name, s), k) =>
+    let (y, r) := p.sliderRow w h k
+    [.mono 12 (y + 14) legendSize textRgb s!"{name} = {short s.value}", s.view r]
   .group ([.rect left top b.w b.h 0 areaRgb] ++ grid ++ axes ++ labels ++
-    [.clip left top b.w b.h (.group (shades ++ lines ++ dots ++ legend ++ readout))])
+    [.clip left top b.w b.h (.group (shades ++ lines ++ dots ++ legend ++ readout))] ++
+    sliders)
 
 -- The plot drawn at a size, from its samples if they are for that width.
 def view (p : Plot) (w h : Float) : Picture :=
@@ -573,8 +637,21 @@ def zoomed (p : Plot) (x y f : Float) : Option Plot :=
   if !(usable x0 x1 && usable y0 y1) then none else
   some { p with x0, x1, y := some (y0, y1) }.resampled
 
--- The plot after an event; `none` if it changes nothing.
-def heard (p : Plot) : AppEvent → Option Plot
+-- The sliders after a press, motion or release, if any of them changed,
+-- with the curves sampled for their values. The view's y range is the
+-- view's own from then on, so the axes stay put as a curve changes.
+def slid (p : Plot) (e : AppEvent) : Option Plot :=
+  let (w, h) := p.size
+  let heard := p.params.toList.zipIdx.map fun ((name, s), k) =>
+    (name, s.heard (p.sliderRow w h k).2 e)
+  if heard.all (·.2.isNone) then none else
+  let params := (p.params.toList.zip heard).toArray.map fun ((name, s), (_, s')) =>
+    (name, s'.getD s)
+  some { p with params, y := some p.yRange, hover := none }.resampled
+
+-- The plot after an event, as its view hears it: a resize, a drag on
+-- the curves, the wheel, Home; `none` if it changes nothing.
+def viewHeard (p : Plot) : AppEvent → Option Plot
   | .resize w h =>
     let p := { p with size := (w, h) }
     some (if p.count == samplesFor w then p else p.resampled)
@@ -607,21 +684,33 @@ def heard (p : Plot) : AppEvent → Option Plot
     some { p with x0 := p.home.1, x1 := p.home.2, y := none, grab := none }.resampled
   | _ => none
 
+-- The plot after an event; `none` if it changes nothing. The sliders
+-- hear a press, motion or release first.
+def heard (p : Plot) (e : AppEvent) : Option Plot :=
+  match e with
+  | .press .. | .motion .. | .release .. => (p.slid e).orElse fun _ => p.viewHeard e
+  | _ => p.viewHeard e
+
 -- A plot as an app.
 def app (p : Plot) (title : String) : App :=
-  App.of title p heard view (size := (560, 380))
+  App.of title p heard view (size := (560, 380 + p.strip))
 
 end Plot
 
 -- Opens a window that plots each of `fs` from x = `xs.1` to `xs.2`, with
--- `marks` over them. Its title is `title`, or the curves' labels.
+-- `marks` over them, and a slider for each of `sliders`: a name, the
+-- ends of its track, and where it starts. Its title is `title`, or the
+-- curves' labels.
 def plot {α : Type} [ToCurve α] (fs : List α) (xs : Float × Float := (-5, 5))
-    (title : String := "") (marks : List Plot.Mark := []) : IO Unit :=
+    (title : String := "") (marks : List Plot.Mark := [])
+    (sliders : List (String × Float × Float × Float) := []) : IO Unit :=
   let curves := fs.map ToCurve.toCurve
   let labels := curves.map (·.label) |>.filter (· != "")
   let title := if title != "" then title else if labels.isEmpty then "Plot"
     else ", ".intercalate labels
   let (x0, x1) := Plot.range xs
-  launch (Plot.app { curves, x0, x1, marks := marks.map (·.labelled curves) } title)
+  let params := sliders.toArray.map fun (name, lo, hi, value) => (name, { lo, hi, value })
+  let p : Plot := { curves, x0, x1, marks, params }
+  launch (Plot.app { p with shown := marks.map (·.labelled p.funcs) } title)
 
 end LeanMachine
