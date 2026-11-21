@@ -11,13 +11,15 @@ how to build it if it isn't. -/
 namespace LeanMachine.Tests
 open Lean Elab
 
--- What Lean said, its first two lines, and how many more there are.
+-- What Lean said, its first two lines, and how many more there are; for
+-- an info with trace sections, how many lines the REPL shows of it.
 def briefOf (s : Said) : String :=
-  let (kind, t) := match s with
-    | .info t => ("info", t) | .warning t => ("warning", t) | .error t => ("error", t)
+  let (kind, t, fs) := match s with
+    | .info t fs => ("info", t, fs) | .warning t => ("warning", t, []) | .error t => ("error", t, [])
   let ls := t.splitOn "\n"
   s!"{kind}: {" / ".intercalate (ls.take 2)}" ++
-    (if ls.length > 2 then s!" (+{ls.length - 2} lines)" else "")
+    (if ls.length > 2 then s!" (+{ls.length - 2} lines)" else "") ++
+    (if fs.isEmpty then "" else s!", {((Repl.folded t fs).splitOn "\n").length} shown")
 
 -- SymLean's examples (its README's), and two lines that need the
 -- desktop's own modules and Mathlib.

@@ -1,5 +1,6 @@
 import LeanMachine.Eval.Safepoints
 import LeanMachine.Eval.Names
+import LeanMachine.Eval.Traces
 
 /-! # A REPL's Lean
 
@@ -102,17 +103,18 @@ def runCommands (s : Command.State) (src : String) (cancel : IO.CancelToken) :
     IO (Command.State × Array Message × Bool) :=
   elabCommands (Parser.mkInputContext src "<repl>") {} cancel s
 
--- What Lean said, in the order it said it. `shift` is how many
--- characters were put in front of the first line. Where a source of
--- several lines (`several`) went wrong, the line is said too.
+-- What Lean said, in the order it said it, with the trace sections of
+-- each info (Eval/Traces.lean). `shift` is how many characters were put
+-- in front of the first line. Where a source of several lines
+-- (`several`) went wrong, the line is said too.
 def saidOf (msgs : Array Message) (shift : Nat) (several : Bool) : IO (List Said) :=
   msgs.toList.mapM fun m => do
-    let text := (← m.data.toString).trimAscii.toString
+    let (text, folds) ← textOf m.data
     let col := if m.pos.line == 1 then m.pos.column - shift else m.pos.column
     let at_ := if several then s!"line {m.pos.line}, col {col}: "
       else if m.pos.column > shift then s!"col {col}: " else ""
     return match m.severity with
-      | .information => .info text
+      | .information => .info text folds
       | .warning => .warning s!"{at_}{text}"
       | .error => .error s!"{at_}{text}"
 

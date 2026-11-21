@@ -13,5 +13,6 @@
 - [Reading an environment from two threads](environment-two-threads.md)
 - [A Lean for each set of imports](a-lean-for-each-set-of-imports.md)
 - [One line of imports per process](one-line-of-imports.md)
+- [Folding trace sections](folding-trace-sections.md)
 
 [↑ Design](../README.md)

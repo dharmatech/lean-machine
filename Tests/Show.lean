@@ -19,7 +19,7 @@ def Request.show : Request → String
   | .select text => s!"select {text.quote}"
 
 def Said.show : Said → String
-  | .info s => s
+  | .info s _ => s
   | .warning s => s!"warning: {s}"
   | .error s => s!"error: {s}"
 

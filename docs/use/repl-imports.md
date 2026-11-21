@@ -61,8 +61,8 @@ example (x : ℝ) (hx : x ≠ 0) : x / x = 1 := by cas
 ```
 
 The REPL has no shortcut for typing `ℝ` or `≠`: paste lines that use
-them. `#cas` says a lot under its answer ("More details"): the wheel
-or PageUp scrolls back to the answer.
+them. What `#cas` says under its answer comes folded into one line,
+`[CAS.Command.details] More details ▸ 49 lines`.
 
 How it works: [A Lean for each set of imports](../design/lean/a-lean-for-each-set-of-imports.md)
 

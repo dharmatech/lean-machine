@@ -650,10 +650,10 @@ def gutterRgb : UInt32 := 0x3b4261
 def Said.rgb : Said → UInt32
   | .error _ => 0xf7768e
   | .warning _ => 0xe0af68
-  | .info _ => 0x7aa2f7
+  | .info .. => 0x7aa2f7
 
 def Said.text : Said → String
-  | .error s | .warning s | .info s => s
+  | .error s | .warning s | .info s _ => s
 
 -- The colour a line's number is marked with: what Lean said worst about
 -- it, if anything.

@@ -33,7 +33,8 @@ pure C functions, and the masking test's hooks into runs.cpp,
   window gives it at first. A `Request` asks the loop to `run` work, a pure
   function `Unit → String`, or to `eval` a line of Lean in an `Env`,
   under a tag the app chooses, or to `stop` the run with a tag; the
-  `Outcome` (a value; what Lean said, as `Said` messages, and the `Env`
+  `Outcome` (a value; what Lean said, as `Said` messages, an info with
+  where its trace sections are, as `Fold`s, and the `Env`
   after the line; stopped, cleanly, with what Lean said first, or cut
   off; failed) comes back as an event with the tag and the milliseconds
   the run took. Files are requests too: `read` a file, `write` one,
@@ -137,8 +138,9 @@ pure C functions, and the masking test's hooks into runs.cpp,
   desktop's own) and waits for one run at a time; a row under the
   transcript says it's running, and Ctrl+C asks for a stop. What Lean
   said goes in the transcript, output in green, warnings in amber,
-  errors in red, with how long the run took, and the `Env` after the
-  line becomes the REPL's. A stopped line says how it stopped:
+  errors in red, with how long the run took, each trace section not
+  inside another folded into its first line (`folded`), and the `Env`
+  after the line becomes the REPL's. A stopped line says how it stopped:
   interrupted, through any `finally`, after what Lean said up to then,
   or cut off, past any `finally`. The line is a pair of lists, the
   characters before the cursor (nearest first) and those after it, so
@@ -371,6 +373,11 @@ pure C functions, and the masking test's hooks into runs.cpp,
     after the rest. The names imported are indexed by namespace once, in
     a task of its own after the import (`nameIndex`), and every REPL
     shares the index.
+  - `Traces.lean`: `textOf` prints what Lean said and says where its
+    trace sections are: `marked` puts a mark in front of each section's
+    header first, and a line with the mark starts a section, which has
+    the lines after it indented deeper (`foldsIn`) ([Folding trace
+    sections](lean/folding-trace-sections.md)).
   - `Repl.lean`: what a REPL's Lean is: `Held`, Lean's
     `Command.State` and the name index, and whether it's `fresh`, with
     no command elaborated in it yet. `runCommands` elaborates on the
@@ -382,8 +389,9 @@ pure C functions, and the masking test's hooks into runs.cpp,
     function called by its compiled name ([One line of imports per
     process](lean/one-line-of-imports.md)). What Lean said comes back as
     `Said`s (`saidOf`), with the column, and the line too for a source
-    of several. An `Env` holds a `Held`, with `lexLine` and `completeIn`
-    over it (`Env.of`).
+    of several, and an info with its trace sections (`textOf`). An
+    `Env` holds a `Held`, with `lexLine` and `completeIn` over it
+    (`Env.of`).
   - `Leans.lean`: the Leans a REPL can start from, by the libraries
     each adds to the REPLs' own (`replImports`: `Init`,
     `LeanMachine.Ambient`, `LeanMachine.Text`, `LeanMachine.Slider` and

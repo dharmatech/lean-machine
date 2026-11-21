@@ -20,6 +20,7 @@ import Tests.ClockLive
 import Tests.Runs
 import Tests.Masking
 import Tests.Imports
+import Tests.Folds
 import Tests.Libs
 
 /-! # `--test`: every test, in turn
@@ -56,5 +57,6 @@ def all (c : Canvas) (svc : Services) : IO Unit := do
   testRuns c svc
   testMasking
   testImports c svc
+  testFolds c svc
 
 end LeanMachine.Tests

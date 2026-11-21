@@ -75,9 +75,17 @@ structure Env where
   -- here, and keywords.
   complete : String → Array String
 
+-- A trace section in what Lean said (`[Meta.synthInstance] …`, or
+-- `#cas`'s "More details"): its first line, from 0, and how many lines
+-- under it are its. Sections nest; one inside another comes after it.
+structure Fold where
+  line : Nat
+  lines : Nat
+  deriving BEq, Repr
+
 -- What Lean said about a line.
 inductive Said where
-  | info (s : String)      -- `#eval`'s output, say
+  | info (s : String) (folds : List Fold := [])  -- `#eval`'s output, say
   | warning (s : String)
   | error (s : String)
   deriving BEq, Repr

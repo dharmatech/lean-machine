@@ -11,9 +11,9 @@ open Lean Elab
 -- What Lean said about a file, by line and column (from 0).
 def remarksOf (msgs : Array Message) : IO (List Remark) :=
   msgs.toList.mapM fun m => do
-    let text := (← m.data.toString).trimAscii.toString
+    let (text, folds) ← textOf m.data
     let said := match m.severity with
-      | .information => Said.info text
+      | .information => Said.info text folds
       | .warning => .warning text
       | .error => .error text
     return { line := m.pos.line - 1, col := m.pos.column, said }

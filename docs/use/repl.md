@@ -11,6 +11,12 @@ clock). A line is Lean commands
 evaluated as `#eval` would (`sq 12`); what Lean says comes back under
 it, errors in red.
 
+A trace comes back folded: each section, with all that's under it, is
+one line that says how many it hides. Lean's own
+(`set_option trace.Meta.synthInstance true in #synth Inhabited (Nat × Nat)`)
+ends `[Meta.synthInstance] ✅️ Inhabited (Nat × Nat) ▸ 15 lines`. A section
+can't be opened yet, and a copy brings the folded lines.
+
 Click in the REPL and type; Left, Right, Home, End, Backspace
 and Delete edit the line, and Up and Down go back and forth through
 earlier lines. A click in the line puts the cursor there, and a click
