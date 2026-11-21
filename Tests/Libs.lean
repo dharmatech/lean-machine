@@ -45,14 +45,17 @@ example (x : ℝ) (hx : x ≠ 0) : x / x = 1 := by cas
 
 -- Every `lean` block of docs/explore/symlean.md, pasted into a new,
 -- maximized REPL as the page says (it gets the Lean with CAS already
--- imported): what came back from each, and the desktop after them all,
--- the plot in front (explore-symlean.png).
+-- imported): what came back from each, the title and labels of each
+-- plot it opened, and the desktop after them all, the last plot in
+-- front (explore-symlean.png); then the plots alone, side by side, with
+-- the pointer over the first (explore-symlean-plots.png).
 def pasteSymleanPage (c : Canvas) (svc : Services) : IO Unit := do
   IO.println "the blocks of docs/explore/symlean.md, pasted into a REPL:"
   let page ← IO.FS.readFile (projectRoot / "docs" / "explore" / "symlean.md")
   let mut d := steps start [.tick ⟨10, 8, 30⟩, .press 120 200, maximizeKey]
   for b in leanBlocks page do
     let t ← IO.monoNanosNow
+    let ids := d.now.windows.map (·.id)
     let (d', ended) ← pasteBlock svc d b
     d := d'
     IO.println s!"  {((b.splitOn "\n").headD "").quote} ({← msSince t} ms)"
@@ -60,8 +63,21 @@ def pasteSymleanPage (c : Canvas) (svc : Services) : IO Unit := do
       match e with
       | .done _ _ (.evaluated said _) _ => for s in said do IO.println s!"    {briefOf s}"
       | e => IO.println s!"    {e.showDone}"
+    for w in d.now.windows.filter (!ids.contains ·.id) do
+      IO.println s!"    {w.title.quote}: {w.texts}"
   IO.println s!"  windows: {d.now.windows.map (·.title)}"
   render c d.view; shot c "explore-symlean.png"
+  let plots := d.now.windows.filter (·.origin.isNone) |>.zipIdx.map fun (w, i) =>
+    { w with x := 20 + 630 * i.toFloat, y := 40, w := 620, h := 420 }
+  let apart := { d with now := { d.now with windows := plots, focus := 0 } }
+  match plots.head? with
+  | some w =>
+    let hovered := steps apart [.press (w.bodyX + 20) (w.bodyY + 20),
+      .release (w.bodyX + 20) (w.bodyY + 20), .motion (w.bodyX + 400) (w.bodyY + 200)]
+    IO.println s!"  the pointer over {w.title.quote}: \
+      {((winTitled hovered w.title).map (·.texts)).getD []}"
+    render c hovered.view; shot c "explore-symlean-plots.png"
+  | none => IO.println "  no plots"
 
 -- Imports CAS in this process, as the first REPL to ask for it would,
 -- types `symleanLines` into a maximized REPL, which gets the same Lean,

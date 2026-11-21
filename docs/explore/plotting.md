@@ -102,7 +102,8 @@ before.
 
 `plot` takes anything with a `ToCurve` instance: a function, a label
 and one, or a `Plot.Curve`. A library adds an instance for its own
-expressions, and then `plot` draws them, labels and all.
+expressions, and then `plot` draws them, labels and all: [the SymLean
+worksheet](symlean.md#draw-it) does so in a few lines.
 
 ## Where next
 

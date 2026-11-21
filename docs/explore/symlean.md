@@ -122,19 +122,78 @@ example (x : ℝ) (h0 : 0 ≤ x) (h1 : x ≤ 1) : x * (1 - x) ≤ 1 / 4 := by ce
 ## Draw it
 
 The REPL is still the desktop's, so it has `plot` ([Plotting functions,
-from the REPL](plotting.md)), and a picture can show what SymLean said:
+from the REPL](plotting.md)). A few lines teach it SymLean's
+expressions:
 
 ```lean
-plot [("x³", fun x => x ^ 3), ("3x²", fun x => 3 * x ^ 2)] (-2, 2)
+open CAS Verified Verified.Expr Euclid1
+
+def toFloat {ι : Type} (ρ : ι → Float) : Expr ι → Float
+  | .nat n => n.toFloat | .int n => Float.ofInt n | .rat p q => Float.ofInt p / q.toFloat
+  | .pi => 3.141592653589793 | .e => Float.exp 1 | .var i => ρ i
+  | .add a b => toFloat ρ a + toFloat ρ b | .sub a b => toFloat ρ a - toFloat ρ b
+  | .mul a b => toFloat ρ a * toFloat ρ b | .div a b => toFloat ρ a / toFloat ρ b
+  | .neg a => - toFloat ρ a | .pow a n => (toFloat ρ a) ^ n.toFloat
+  | .sin a => (toFloat ρ a).sin | .cos a => (toFloat ρ a).cos | .atan a => (toFloat ρ a).atan
+  | .exp a => (toFloat ρ a).exp | .log a => (toFloat ρ a).log | .sqrt a => (toFloat ρ a).sqrt
+  | _ => 0.0 / 0.0
+
+instance : ToCurve (Expr (Fin 1)) where
+  toCurve f := { f := fun v => toFloat (fun _ => v) f, label := renderWith (fun _ => "x") f }
+
+def d (f : Expr (Fin 1)) (v : SymVar 1) : Expr (Fin 1) := (f.diff v.idx).simplify
 ```
 
-- Blue is x³, green the derivative `#cas` gave, 3x²: where blue is
-  flat, at 0, green touches 0.
-- The functions are typed again as `Float`s: SymLean's answers are
-  about the real numbers, `ℝ`, which a computer can't evaluate.
-- Try `sin x * x ^ 2` and its derivative, `x*(cos(x)*x + 2*sin(x))`:
-  `("sin x · x²", fun x => x.sin * x ^ 2)` and
-  `("its derivative", fun x => x * (x.cos * x + 2 * x.sin))`.
+- SymLean's expressions are a Lean type, `Expr`: `sin x * x ^ 2` is a
+  value of it, a tree, which SymLean takes apart to differentiate.
+  `Euclid1` has `x`, a variable of expressions in one variable.
+- `toFloat` works an expression out at a number, with `Float`s.
+  SymLean's own `eval` works it out in the real numbers, `ℝ`, which a
+  computer can't compute with: a proof can use it, a plot can't.
+- The instance is how `plot` takes an expression: as the function
+  `toFloat` makes of it, labelled the way SymLean writes it
+  (`renderWith`).
+- `d f x` is the derivative of `f` by `x`, simplified: SymLean's
+  `diff` and `simplify`, the first steps of `#cas [derive x]`.
+
+## A function and its derivative
+
+```lean
+def f := sin x * x ^ 2
+```
+
+```lean
+plot [f, d f x] (-4, 4)
+```
+
+- Blue is `f`, green its derivative, as SymLean worked it out:
+  `cos(x)*x^2 + sin(x)*2*x`, as the legend and the title say. Hold
+  the pointer where blue is flat: green is 0 there.
+- `#cas [derive x] (sin x * x ^ 2)` goes a step further and tidies the
+  same derivative into `x*(cos(x)*x + 2*sin(x))`, with a proof.
+- Add the second derivative, `d (d f x) x`, to the list. SymLean
+  doesn't gather its like terms, so the label is long.
+- Try a function of your own under a new name, a bump and its slope:
+  `def g := exp (-(x ^ 2))`, then `plot [g, d g x]`.
+- The range is `(-4, 4)`, not `(-pi, pi)`: with SymLean's expressions
+  open, `pi` is SymLean's π as well as the desktop's, and Lean can't
+  tell which is meant.
+
+## Where Float and ℝ part ways
+
+```lean
+plot [sqrt x, 1 / x] (-2, 2)
+```
+
+- SymLean's answers are about ℝ as Mathlib defines it, where every
+  function has a value everywhere: the square root of a negative number
+  is 0, and so is anything divided by 0.
+- A `Float` has no square root of a negative number (NaN, so the line
+  stops at 0), and 1/0 is ∞ (so the line runs off the plot at 0).
+- So at the edges of a function's domain, the plot and SymLean can
+  disagree. Where it matters, SymLean asks for a condition, as in
+  [Conditions](#conditions) above, and the plot shows where it's
+  needed.
 
 ## Where next
 
@@ -146,6 +205,7 @@ plot [("x³", fun x => x ^ 3), ("3x²", fun x => 3 * x ^ 2)] (-2, 2)
 - How the import works, and what it costs: [Importing
   libraries](../use/repl-imports.md).
 - [Plotting functions, from the REPL](plotting.md): more of what `plot`
-  does, from asymptotes to functions of your own.
+  does: asymptotes, Float functions of your own, and looking around a
+  plot by dragging and zooming.
 
 [↑ Explore](README.md)

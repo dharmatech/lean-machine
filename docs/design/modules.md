@@ -601,8 +601,10 @@ pure C functions, and the masking test's hooks into runs.cpp,
     a REPL whose first line is `import CAS`, a file that imports it reloaded
     and drawn in an editor, the blocks of docs/explore/symlean.md pasted
     into a REPL (`pasteSymleanPage`, with Pictures.lean's
-    `leanBlocks`), a REPL in the desktop's own Lean after that, and
-    what a second Lean with `CAS` costs.
+    `pasteBlock`), with the title and labels of each plot they open,
+    and the plots side by side, the pointer over the first; a REPL in
+    the desktop's own Lean after that, and what a second Lean with
+    `CAS` costs.
 - `shim.c`: Cairo draws into an image in memory, and SDL3 shows it in
   one resizable window and hands back events, text input included, the
   wheel, the window resized, and a wake (an SDL user event), and reads
