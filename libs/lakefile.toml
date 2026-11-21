@@ -1,0 +1,8 @@
+# Libraries that the desktop's REPLs can import, built apart from the
+# desktop: building Lean Machine never reads this folder. See README.md.
+name = "libs"
+
+[[require]]
+name = "SymLean"
+git = "https://github.com/Robertboy18/SymLean.git"
+rev = "v4.36.0"
