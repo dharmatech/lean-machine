@@ -10,11 +10,18 @@ one (`("x²", fun x => x * x)`), or a `Plot.Curve`; another library's
 expressions plug in with an instance of their own.
 
 A plot is an app. It samples its functions once per pixel when its
-window opens or changes size (`Plot.sampled`), keeps the samples in its
-state, and draws from them (`Plot.draw`), a pure function, so a frame
-doesn't call the functions again. A line is broken where a function has
-no value (NaN, an infinity) and where it jumps across the plot against
-the way it was going, as `tan` and `1/x` do at an asymptote. -/
+window opens or changes size, or its view moves (`Plot.sampled`), keeps
+the samples in its state, and draws from them (`Plot.draw`), a pure
+function, so a frame doesn't call the functions again. A line is broken
+where a function has no value (NaN, an infinity) and where it jumps
+across the plot against the way it was going, as `tan` and `1/x` do at
+an asymptote.
+
+Dragging pans the view, the wheel zooms it about the pointer (over the
+tick labels of one axis, that axis only), and Home puts it back. The
+view is in the app's state, so undo takes back a drag. While the
+pointer is over the curves, a readout says x there and each function's
+value. -/
 
 namespace LeanMachine
 
@@ -24,6 +31,18 @@ namespace Plot
 structure Curve where
   f : Float → Float
   label : String := ""
+
+-- A drag that pans the view: where it was pressed, and the view and
+-- the curves' box then.
+structure Grab where
+  px : Float
+  py : Float
+  x0 : Float
+  x1 : Float
+  y0 : Float
+  y1 : Float
+  w : Float
+  h : Float
 
 end Plot
 
@@ -38,13 +57,24 @@ class ToCurve (α : Type) where
   ⟨fun (label, f) => { f, label }⟩
 instance : ToCurve Plot.Curve := ⟨id⟩
 
--- A plot's state: its curves, the x range, and each curve's samples,
--- `n` of them from `x0` to `x1`, for a window `n` pixels wide.
+-- A plot's state: its curves, the view (x from `x0` to `x1`, and y), and
+-- each curve's samples, `n` of them from `x0` to `x1`, for a window `n`
+-- pixels wide.
 structure Plot where
   curves : List Plot.Curve
   x0 : Float
   x1 : Float
+  -- The x range it opened with, which Home goes back to.
+  home : Float × Float := (x0, x1)
+  -- The y range, once a drag or the wheel moved it; `none`: fitted to
+  -- the samples.
+  y : Option (Float × Float) := none
   samples : Array FloatArray := #[]
+  -- The window's body, as the last resize said.
+  size : Float × Float := (0, 0)
+  grab : Option Plot.Grab := none
+  -- Where the pointer is in the window, while it's over the curves.
+  hover : Option (Float × Float) := none
 
 namespace Plot
 
@@ -63,11 +93,59 @@ def sampled (p : Plot) (n : Nat) : Plot :=
   let xs := evenly p.x0 p.x1 n
   { p with samples := p.curves.toArray.map fun c => ⟨xs.map c.f⟩ }
 
+-- How many samples each curve has.
+def count (p : Plot) : Nat := (p.samples[0]?.map (·.size)).getD 0
+
+-- The number of samples for a window `w` wide: one per pixel across it,
+-- more than the curves' box is wide.
+def samplesFor (w : Float) : Nat := max 2 (w.toUInt64.toNat + 1)
+
+-- The plot sampled again for its window, after its view moved.
+def resampled (p : Plot) : Plot := p.sampled (samplesFor p.size.1)
+
+/-! ## Numbers -/
+
+-- The integer `n` with a decimal point `places` from its end, as
+-- `decimal 1234 2` is "12.34". A minus is "−", and zero has none.
+def decimal (n : Int) (places : Nat) : String :=
+  let sign := if n < 0 then "−" else ""
+  let digits := toString n.natAbs
+  if places == 0 then sign ++ digits else
+  let padded := "".pushn '0' (places + 1 - min (places + 1) digits.length) ++ digits
+  sign ++ (padded.dropEnd places).toString ++ "." ++ (padded.takeEnd places).toString
+
+-- n × 10ᵉ with one digit before the point and an exponent: "1.5e7".
+def scientific (n : Int) (e : Int) : String :=
+  if n == 0 then "0" else
+  let digits := toString n.natAbs
+  let rest := ((digits.drop 1).toString.dropEndWhile '0').toString
+  let mantissa := (digits.take 1).toString ++ (if rest.isEmpty then "" else "." ++ rest)
+  let power := e + digits.length - 1
+  (if n < 0 then "−" else "") ++ mantissa ++ "e" ++ (if power < 0 then "−" else "") ++
+    toString power.natAbs
+
+-- `v` with `places` decimals; ∞, −∞, NaN as such.
+def fixed (v : Float) (places : Nat) : String :=
+  if v.isNaN then "NaN" else if v.isInf then (if v > 0 then "∞" else "−∞") else
+  let scaled := (v * (10 : Float) ^ places.toFloat).round
+  -- Past 2⁵³ a Float holds no fractions, and past Int64 no conversion.
+  if scaled.abs ≥ 9e15 then toString v else decimal scaled.toInt64.toInt places
+
+#guard decimal 1234 2 == "12.34"
+#guard decimal (-5) 3 == "−0.005"
+#guard decimal 0 1 == "0.0"
+#guard scientific 15 6 == "1.5e7"
+#guard scientific (-20) 6 == "−2e7"
+#guard scientific 10000000001 (-7) == "1.0000000001e3"
+#guard fixed 0.94319 3 == "0.943"
+#guard fixed (-0.0001) 2 == "0.00"
+#guard fixed (1 / 0) 2 == "∞"
+
 /-! ## Ticks -/
 
 -- A round step for ticks, 1, 2 or 5 × 10ᵉ, the smallest at least
 -- `raw`: as m and e.
-def step (raw : Float) : Nat × Int :=
+def roundStep (raw : Float) : Nat × Int :=
   if !(raw.isFinite && raw > 0) then (1, 0) else
   let e := raw.log10.floor
   let m := raw / (10 : Float) ^ e
@@ -80,24 +158,15 @@ def stepSize : Nat × Int → Float
   | (m, e) => m.toFloat * (10 : Float) ^ (Float.ofInt e)
 
 -- The label of tick k at a step of m × 10ᵉ, worked out in integers so
--- that 0.1 + 0.2 never shows as 0.30000000000000004. As decimals with
--- as many places as the step needs; with an exponent for very big and
--- very small steps.
+-- that 0.1 + 0.2 never shows as 0.30000000000000004: with as many
+-- decimals as the step needs, or for very big and very small steps
+-- with an exponent.
 def tickLabel (k : Int) : Nat × Int → String
   | (m, e) =>
     let n := k * m
-    let sign := if n < 0 then "−" else ""
-    let digits := toString n.natAbs
-    if e ≥ 6 || e ≤ -5 then
-      if n == 0 then "0" else s!"{sign}{digits}e{e}"
-    else if e ≥ 0 then
-      if n == 0 then "0" else sign ++ digits ++ "".pushn '0' e.toNat
-    else
-      let d := e.natAbs
-      let padded := "".pushn '0' (d + 1 - min (d + 1) digits.length) ++ digits
-      let whole := padded.dropEnd d |>.toString
-      let frac := padded.takeEnd d |>.toString
-      (if n == 0 then "" else sign) ++ whole ++ "." ++ frac
+    if e ≥ 6 || e ≤ -7 then scientific n e
+    else if e ≥ 0 then decimal (n * 10 ^ e.toNat) 0
+    else decimal n e.natAbs
 
 #guard tickLabel 3 (1, -1) == "0.3"
 #guard tickLabel (-4) (5, -1) == "−2.0"
@@ -105,15 +174,20 @@ def tickLabel (k : Int) : Nat × Int → String
 #guard tickLabel 7 (2, 1) == "140"
 #guard tickLabel (-1) (5, -3) == "−0.005"
 #guard tickLabel 3 (1, 6) == "3e6"
-#guard step 0.2 == (2, -1)
-#guard step 0.21 == (5, -1)
-#guard step 7 == (1, 1)
-#guard step 1 == (1, 0)
+#guard tickLabel 3 (5, 6) == "1.5e7"
+#guard tickLabel 1 (1, -7) == "1e−7"
+#guard roundStep 0.2 == (2, -1)
+#guard roundStep 0.21 == (5, -1)
+#guard roundStep 7 == (1, 1)
+#guard roundStep 1 == (1, 0)
+
+-- The step for about `want` ticks from `lo` to `hi`.
+def spacing (lo hi want : Float) : Nat × Int := roundStep ((hi - lo) / max 1 want)
 
 -- The ticks from `lo` to `hi`, about `want` of them: where each is, and
 -- its label.
 def ticks (lo hi : Float) (want : Float) : List (Float × String) :=
-  let s := step ((hi - lo) / max 1 want)
+  let s := spacing lo hi want
   let size := stepSize s
   let k0 := (lo / size).ceil.toInt64.toInt
   let k1 := (hi / size).floor.toInt64.toInt
@@ -124,7 +198,7 @@ def ticks (lo hi : Float) (want : Float) : List (Float × String) :=
 #guard (ticks (-2) 2 4).map (·.2) == ["−2", "−1", "0", "1", "2"]
 #guard (ticks 0 1 5).map (·.2) == ["0.0", "0.2", "0.4", "0.6", "0.8", "1.0"]
 
-/-! ## The y range -/
+/-! ## Ranges -/
 
 -- A y range for these values, NaN and infinities left out. It is the
 -- values' whole range, but no further than one spread (the middle 90%
@@ -147,6 +221,67 @@ def fit (ys : Array Float) : Float × Float :=
 #guard fit #[3, 3, 3] == (2, 4)
 #guard fit #[] == (-1, 1)
 
+-- An x range to plot over: from left to right, and not empty.
+def range (xs : Float × Float) : Float × Float :=
+  let (a, b) := xs
+  if !(a.isFinite && b.isFinite) then (-5, 5)
+  else if a < b then (a, b) else if b < a then (b, a) else (a - 1, a + 1)
+
+#guard range (2, -2) == (-2, 2)
+#guard range (1, 1) == (0, 2)
+
+-- Whether a range is one a view can have: neither so small that a
+-- Float can't tell its ends apart, nor so big that it overflows.
+def usable (lo hi : Float) : Bool :=
+  (hi - lo).isFinite && hi - lo > 1e-9 * max 1e-300 (max lo.abs hi.abs) && hi - lo < 1e15
+
+-- The y range the plot shows.
+def yRange (p : Plot) : Float × Float :=
+  p.y.getD (fit (p.samples.foldl (init := #[]) fun all s => all ++ s.data))
+
+/-! ## Layout -/
+
+def labelSize : Float := 11
+def legendSize : Float := 12
+
+-- Where a plot's parts go in a window: the box the curves are drawn
+-- in, inside room for the ticks' labels; the view; and the ticks, with
+-- the exponent of their steps.
+structure Layout where
+  box : Rect
+  x0 : Float
+  x1 : Float
+  y0 : Float
+  y1 : Float
+  xTicks : List (Float × String)
+  yTicks : List (Float × String)
+  xe : Int
+  ye : Int
+
+def layout (p : Plot) (w h : Float) : Layout :=
+  let (y0, y1) := p.yRange
+  let (top, bottom) := (10.0, h - 24)
+  let yWant := (bottom - top) / 40
+  let yTicks := ticks y0 y1 yWant
+  let widest := yTicks.foldl (init := 1) fun k (_, s) => max k s.length
+  let left := widest.toFloat * monoAdvance labelSize + 12
+  let box : Rect := ⟨left, top, max 1 (w - 16 - left), max 1 (bottom - top)⟩
+  { box, x0 := p.x0, x1 := p.x1, y0, y1, yTicks,
+    xTicks := ticks p.x0 p.x1 (box.w / 80),
+    xe := (spacing p.x0 p.x1 (box.w / 80)).2, ye := (spacing y0 y1 yWant).2 }
+
+namespace Layout
+
+-- From x and y to the window, and back.
+def px (l : Layout) (x : Float) : Float := l.box.x + (x - l.x0) / (l.x1 - l.x0) * l.box.w
+def py (l : Layout) (y : Float) : Float :=
+  l.box.y + l.box.h - (y - l.y0) / (l.y1 - l.y0) * l.box.h
+def xAt (l : Layout) (px : Float) : Float := l.x0 + (px - l.box.x) / l.box.w * (l.x1 - l.x0)
+def yAt (l : Layout) (py : Float) : Float :=
+  l.y0 + (l.box.y + l.box.h - py) / l.box.h * (l.y1 - l.y0)
+
+end Layout
+
 /-! ## Drawing -/
 
 def gridRgb : UInt32 := 0x292e42
@@ -156,9 +291,6 @@ def areaRgb : UInt32 := 0x16161e
 def textRgb : UInt32 := 0xc0caf5
 def legendRgb : UInt32 := 0x1f2335
 def edgeRgb : UInt32 := 0x414868
-
-def labelSize : Float := 11
-def legendSize : Float := 12
 
 -- The middle of the pixel a coordinate falls in, for a crisp 1-pixel line.
 def crisp (v : Float) : Float := v.floor + 0.5
@@ -210,81 +342,138 @@ def legendCorner (x y w h bw bh : Float) (points : Array (Float × Float)) : Flo
 def cut (s : String) (chars : Nat) : String :=
   if s.length ≤ chars then s else (s.take (chars - 1)).toString ++ "…"
 
+-- A box of rows at (x, y), each a short line in a colour (`none`: no
+-- line) and text: the legend, and the readout.
+def table (x y : Float) (rows : List (Option UInt32 × String)) : Picture :=
+  let (w, h) := tableSize rows
+  .group <| [.rect x y w h 4 edgeRgb, .rect (x + 1) (y + 1) (w - 2) (h - 2) 3 legendRgb] ++
+    rows.zipIdx.flatMap fun ((rgb, s), row) =>
+      let ry := y + 13 + 18 * row.toFloat
+      (rgb.map (fun c => [Picture.line (x + 8) ry (x + 26) ry 2 c])).getD [] ++
+        [.mono (x + 32) (ry + 4) legendSize textRgb s]
+where
+  tableSize (rows : List (Option UInt32 × String)) : Float × Float :=
+    let longest := rows.foldl (fun k (r : Option UInt32 × String) => max k r.2.length) 0
+    (40 + longest.toFloat * monoAdvance legendSize, 8 + 18 * rows.length.toFloat)
+
+-- What the readout says with the pointer at (hx, hy) in the window: x
+-- there, and each function's value, beside the pointer, with a line
+-- down the plot there and a dot on each curve.
+def readout (p : Plot) (l : Layout) (hx hy : Float) : List Picture :=
+  let b := l.box
+  let x := l.xAt hx
+  let places (e : Int) : Nat := (2 - e).toNat
+  let values := p.curves.zipIdx.map fun (c, i) => (c.label, c.f x, i)
+  let dots := values.filterMap fun (_, v, i) =>
+    let y := l.py v
+    if y.isFinite && b.y ≤ y && y ≤ b.y + b.h then some (Picture.circle hx y 4 (colour i))
+    else none
+  let rows : List (Option UInt32 × String) :=
+    (none, s!"x = {fixed x (places l.xe)}") :: values.map fun (label, v, i) =>
+      (some (colour i), (if label == "" then "y" else cut label 24) ++ " = " ++
+        fixed v (places l.ye))
+  let (tw, th) := table.tableSize rows
+  let tx := if hx + 16 + tw ≤ b.x + b.w then hx + 16 else hx - 16 - tw
+  let ty := if hy + 16 + th ≤ b.y + b.h then hy + 16 else max b.y (hy - 16 - th)
+  [.line (crisp hx) b.y (crisp hx) (b.y + b.h) 1 edgeRgb] ++ dots ++ [table tx ty rows]
+
 -- The plot at a width and height, from its samples.
 def draw (p : Plot) (w h : Float) : Picture :=
-  let n := (p.samples[0]?.map (·.size)).getD 0
-  let (y0, y1) := fit (p.samples.foldl (init := #[]) fun all s => all ++ s.data)
+  let l := p.layout w h
+  let b := l.box
+  let (top, bottom, left, right) := (b.y, b.y + b.h, b.x, b.x + b.w)
   let advance := monoAdvance labelSize
-  -- The box the curves are drawn in, inside room for the ticks' labels.
-  let (top, bottom) := (10.0, h - 24)
-  let yTicks := ticks y0 y1 ((bottom - top) / 40)
-  let widest := yTicks.foldl (init := 1) fun k (_, s) => max k s.length
-  let (left, right) := (widest.toFloat * advance + 12, w - 16)
-  let (bw, bh) := (max 1 (right - left), max 1 (bottom - top))
-  let px (x : Float) := left + (x - p.x0) / (p.x1 - p.x0) * bw
-  let py (y : Float) := bottom - (y - y0) / (y1 - y0) * bh
-  let xTicks := ticks p.x0 p.x1 (bw / 80)
-  let xs := (evenly p.x0 p.x1 n).map px
-  let heights := p.samples.map fun s => s.data.map py
+  let xs := (evenly p.x0 p.x1 p.count).map l.px
+  let heights := p.samples.map fun s => s.data.map l.py
   let grid :=
-    xTicks.map (fun (x, _) => .line (crisp (px x)) top (crisp (px x)) bottom 1 gridRgb) ++
-    yTicks.map (fun (y, _) => .line left (crisp (py y)) right (crisp (py y)) 1 gridRgb)
+    l.xTicks.map (fun (x, _) => .line (crisp (l.px x)) top (crisp (l.px x)) bottom 1 gridRgb) ++
+    l.yTicks.map (fun (y, _) => .line left (crisp (l.py y)) right (crisp (l.py y)) 1 gridRgb)
   let axes :=
-    (if p.x0 ≤ 0 && 0 ≤ p.x1 then [.line (crisp (px 0)) top (crisp (px 0)) bottom 1 axisRgb]
-     else []) ++
-    (if y0 ≤ 0 && 0 ≤ y1 then [.line left (crisp (py 0)) right (crisp (py 0)) 1 axisRgb]
-     else [])
+    (if p.x0 ≤ 0 && 0 ≤ p.x1 then
+      [.line (crisp (l.px 0)) top (crisp (l.px 0)) bottom 1 axisRgb] else []) ++
+    (if l.y0 ≤ 0 && 0 ≤ l.y1 then
+      [.line left (crisp (l.py 0)) right (crisp (l.py 0)) 1 axisRgb] else [])
   let labels :=
-    xTicks.map (fun (x, s) =>
-      .mono (px x - s.length.toFloat * advance / 2) (bottom + 16) labelSize labelRgb s) ++
-    yTicks.map (fun (y, s) =>
-      .mono (left - 6 - s.length.toFloat * advance) (py y + 4) labelSize labelRgb s)
+    l.xTicks.map (fun (x, s) =>
+      .mono (l.px x - s.length.toFloat * advance / 2) (bottom + 16) labelSize labelRgb s) ++
+    l.yTicks.map (fun (y, s) =>
+      .mono (left - 6 - s.length.toFloat * advance) (l.py y + 4) labelSize labelRgb s)
   let lines := (heights.toList.zipIdx).flatMap fun (ys, i) =>
     segments xs ys top bottom (colour i)
   -- The legend: a short line in each curve's colour, and its label.
-  let chars := ((bw - 60) / monoAdvance legendSize).toUInt64.toNat
-  let named : List (String × Nat) := p.curves.zipIdx.filterMap fun (c, i) =>
-    if c.label == "" then none else some (cut c.label chars, i)
-  let longest := named.foldl (fun k (l : String × Nat) => max k l.1.length) 0
-  let lw := 40 + longest.toFloat * monoAdvance legendSize
-  let lh := 8 + 18 * named.length.toFloat
+  let chars := ((b.w - 60) / monoAdvance legendSize).toUInt64.toNat
+  let named : List (Option UInt32 × String) := p.curves.zipIdx.filterMap fun (c, i) =>
+    if c.label == "" then none else some (some (colour i), cut c.label chars)
+  let (lw, lh) := table.tableSize named
   let points := heights.foldl (init := #[]) fun all ys => all ++ xs.zip ys
-  let (lx, ly) := legendCorner left top bw bh lw lh points
-  let legend : List Picture := if named.isEmpty then [] else
-    [.rect lx ly lw lh 4 edgeRgb, .rect (lx + 1) (ly + 1) (lw - 2) (lh - 2) 3 legendRgb] ++
-    named.zipIdx.flatMap fun ((s, i), row) =>
-      let y := ly + 13 + 18 * row.toFloat
-      [.line (lx + 8) y (lx + 26) y 2 (colour i),
-       .mono (lx + 32) (y + 4) legendSize textRgb s]
-  .group ([.rect left top bw bh 0 areaRgb] ++ grid ++ axes ++ labels ++
-    [.clip left top bw bh (.group (lines ++ legend))])
-
--- The number of samples for a window `w` wide: one per pixel across it,
--- more than the curves' box is wide.
-def samplesFor (w : Float) : Nat := max 2 (w.toUInt64.toNat + 1)
+  let (lx, ly) := legendCorner left top b.w b.h lw lh points
+  let legend := if named.isEmpty then [] else [table lx ly named]
+  let readout := match p.hover, p.grab with
+    | some (hx, hy), none => p.readout l hx hy
+    | _, _ => []
+  .group ([.rect left top b.w b.h 0 areaRgb] ++ grid ++ axes ++ labels ++
+    [.clip left top b.w b.h (.group (lines ++ legend ++ readout))])
 
 -- The plot drawn at a size, from its samples if they are for that width.
 def view (p : Plot) (w h : Float) : Picture :=
-  let n := samplesFor w
-  if (p.samples[0]?.map (·.size)) == some n then p.draw w h else (p.sampled n).draw w h
+  if p.count == samplesFor w then p.draw w h else (p.sampled (samplesFor w)).draw w h
 
--- An x range to plot over: from left to right, and not empty.
-def range (xs : Float × Float) : Float × Float :=
-  let (a, b) := xs
-  if !(a.isFinite && b.isFinite) then (-5, 5)
-  else if a < b then (a, b) else if b < a then (b, a) else (a - 1, a + 1)
+/-! ## Moving the view -/
 
-#guard range (2, -2) == (-2, 2)
-#guard range (1, 1) == (0, 2)
+-- The view zoomed by `f` (below 1: in) about the pointer at (x, y):
+-- the point under it stays put. Over the curves both axes zoom; over
+-- the x ticks' labels, x only; over the y ticks', y only.
+def zoomed (p : Plot) (x y f : Float) : Option Plot :=
+  let l := p.layout p.size.1 p.size.2
+  let b := l.box
+  let acrossX := b.x ≤ x && x < b.x + b.w
+  let acrossY := b.y ≤ y && y < b.y + b.h
+  let zx := acrossX && (acrossY || y ≥ b.y + b.h)
+  let zy := acrossY && (acrossX || x < b.x)
+  if !(zx || zy) then none else
+  let about (lo hi c : Float) : Float × Float := (c - (c - lo) * f, c + (hi - c) * f)
+  let (x0, x1) := if zx then about l.x0 l.x1 (l.xAt x) else (l.x0, l.x1)
+  let (y0, y1) := if zy then about l.y0 l.y1 (l.yAt y) else (l.y0, l.y1)
+  if !(usable x0 x1 && usable y0 y1) then none else
+  some { p with x0, x1, y := some (y0, y1) }.resampled
 
--- A plot as an app: it samples its curves again when its width changes.
+-- The plot after an event; `none` if it changes nothing.
+def heard (p : Plot) : AppEvent → Option Plot
+  | .resize w h =>
+    let p := { p with size := (w, h) }
+    some (if p.count == samplesFor w then p else p.resampled)
+  -- A press on the curves grabs the view; the y range is the view's
+  -- own from then on, no longer fitted.
+  | .press x y =>
+    let l := p.layout p.size.1 p.size.2
+    if !l.box.contains x y then none else
+    some { p with y := some (l.y0, l.y1),
+                  grab := some { px := x, py := y, x0 := l.x0, x1 := l.x1, y0 := l.y0,
+                                 y1 := l.y1, w := l.box.w, h := l.box.h } }
+  | .motion x y =>
+    match p.grab with
+    | some g =>
+      let dx := (x - g.px) / g.w * (g.x1 - g.x0)
+      let dy := (y - g.py) / g.h * (g.y1 - g.y0)
+      some { p with x0 := g.x0 - dx, x1 := g.x1 - dx, y := some (g.y0 + dy, g.y1 + dy),
+                    hover := none }.resampled
+    | none =>
+      let hover := if (p.layout p.size.1 p.size.2).box.contains x y then some (x, y) else none
+      if hover == p.hover then none else some { p with hover }
+  | .release x y =>
+    p.grab.map fun _ =>
+      { p with grab := none,
+               hover := if (p.layout p.size.1 p.size.2).box.contains x y then some (x, y)
+                        else none }
+  -- A step of the wheel away from the user zooms in by a fifth.
+  | .wheel x y dy => p.zoomed x y (Float.pow 0.8 dy)
+  | .key .home _ =>
+    some { p with x0 := p.home.1, x1 := p.home.2, y := none, grab := none }.resampled
+  | _ => none
+
+-- A plot as an app.
 def app (p : Plot) (title : String) : App :=
-  App.of title p (fun p e => match e with
-    | .resize w _ =>
-      let n := samplesFor w
-      if (p.samples[0]?.map (·.size)) == some n then none else some (p.sampled n)
-    | _ => none)
-    view (size := (560, 380))
+  App.of title p heard view (size := (560, 380))
 
 end Plot
 

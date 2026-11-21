@@ -76,11 +76,29 @@ plot [("bump", bump), ("its slope", fun x => -2 * x * bump x)] (-3, 3) (title :=
 - Where the bump is steepest, the slope is at its lowest and highest;
   at the top of the bump, it crosses 0.
 
+## Look around
+
+Any plot, the bump's say, can be moved about with the pointer:
+
+- Hold the pointer over the curves: a readout beside it says x there
+  and each function's value, with a dot where each curve crosses.
+  Find where the slope crosses 0, at the top of the bump.
+- Drag the curves to pan: they follow the pointer, both ways.
+- Turn the wheel over the curves to zoom in or out about the pointer.
+  Over the numbers under the plot it zooms x only, and over the
+  numbers beside it, y only. The ticks stay at round values at any
+  zoom: zoom far into the top of the bump and they go to 0.0001s.
+- Home puts the plot back as it opened.
+
 ## A plot is an app
 
-A plot is an app like any other, in the desktop's world: Ctrl+Shift+Z
-right after a paste takes its window back, and pressing it again goes
-on back past the pastes before.
+A plot is an app like any other, in the desktop's world. Where it's
+looking is part of its state, so Ctrl+Shift+Z right after a drag puts
+the view back as it was before the drag. Undo goes back a press at a
+time: a zoom with the wheel is taken back with the press before it, as
+the REPL's scrolling is. Right after a paste, Ctrl+Shift+Z takes the
+plot's window back, and pressing it again goes on back past the pastes
+before.
 
 `plot` takes anything with a `ToCurve` instance: a function, a label
 and one, or a `Plot.Curve`. A library adds an instance for its own
@@ -91,7 +109,7 @@ expressions, and then `plot` draws them, labels and all.
 - [Pictures, from the REPL](pictures.md): what a plot is drawn with.
 - [Algebra with proofs](symlean.md): SymLean's derivatives, and a plot
   of one (needs libs/ built).
-- How `plot` fits the y range, picks ticks and breaks lines:
-  `LeanMachine/Plot.lean`.
+- How `plot` fits the y range, picks ticks, breaks lines and moves its
+  view: `LeanMachine/Plot.lean`.
 
 [↑ Explore](README.md)

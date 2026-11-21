@@ -144,7 +144,14 @@ change to the ticks or the fitted range shows up in the output. It
 draws the desktop after them (`plotting.png`), and the plots moved
 apart, at a smaller size (`plotting-apart.png`); then what the last
 plot's view costs from the samples it keeps, and when it must sample
-again, and what an undo takes back.
+again. That plot is then moved about, and what it shows printed after
+each move: the pointer over its middle (`plot-hover.png`, the readout
+says x and the values there), a drag right and down (`plot-pan.png`:
+the readout under the pointer still says the same x), the wheel three
+steps in at the middle and two out over the x labels, which leaves y
+as it was (`plot-zoom.png`), Home, which brings back the ticks it
+opened with, and undo after the drag and after the zooms, both back to
+before the drag's press. Last, what an undo takes back of the pastes.
 
 Between the REPL's highlighting and its runs, `--test` tries the
 editor. It prints the tokens of six lines of a file that leave a

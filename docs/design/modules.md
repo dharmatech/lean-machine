@@ -82,9 +82,14 @@ pure C functions, and the masking test's hooks into runs.cpp,
   the picture from the samples: a y range fitted to them (`fit`),
   ticks at 1, 2 or 5 × 10ⁿ labelled in integers (`ticks`,
   `tickLabel`), lines broken at NaN, infinities and jumps across an
-  asymptote (`segments`), and a legend in the emptiest corner
+  asymptote (`segments`), a legend in the emptiest corner, and while
+  the pointer is over the curves a readout of x and each value there
+  (`readout`). `layout` places the curves' box, which `heard` uses too:
+  a drag pans the view (`Grab`), the wheel zooms it about the pointer
+  (`zoomed`, one axis over its labels), Home resets it; once moved, the
+  y range is the state's, no longer fitted
   ([Plotting functions](../explore/plotting.md)). `#guard`s check the
-  ticks and the fit as it builds.
+  ticks, the numbers and the fit as it builds.
 - `Safepoint.lean`: what compiled code calls where a stop may reach it.
   `poll x` is `x`, a safepoint in C. `safepoint` and `interruptNow` are
   the calls the REPL's Lean puts at the start of every function it
@@ -500,7 +505,8 @@ pure C functions, and the masking test's hooks into runs.cpp,
     (`leanBlocks`) and pasted into a REPL (`pasteBlock`), and undone.
   - `Plotting.lean`: `testPlotting`: the same for
     [the plotting worksheet](../explore/plotting.md): each plot's title
-    and labels, the plots drawn apart, what a view costs, and an undo.
+    and labels, the plots drawn apart, what a view costs, the last plot
+    hovered, dragged, zoomed, reset and undone, and an undo.
   - `Resize.lean`: `testResize`: windows resized by an edge, a corner
     and the grip, an editor told its sizes, and a reload that keeps a
     window's size ([Resizing](world/resizing.md)).
