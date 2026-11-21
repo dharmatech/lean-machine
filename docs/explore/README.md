@@ -14,10 +14,11 @@ self-contained, each ending with where you might go next.
 - [A slider, made in the REPL](slider.md): a widget, dragged with the
   pointer, in an app's state
 - [Plotting functions, from the REPL](plotting.md): functions of x,
-  with axes, ticks and a legend, in a window that's an app
+  with axes, ticks, a legend, roots and areas, in a window that's an
+  app
 - [Algebra with proofs: SymLean in the REPL](symlean.md): derivatives,
   integrals and roots, each with a theorem, and plots of SymLean's own
-  expressions and their derivatives (needs libs/ built)
+  expressions, their derivatives, roots and areas (needs libs/ built)
 
 [Use](../use/README.md) has plenty more to type.
 

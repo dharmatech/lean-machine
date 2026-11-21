@@ -21,7 +21,12 @@ Dragging pans the view, the wheel zooms it about the pointer (over the
 tick labels of one axis, that axis only), and Home puts it back. The
 view is in the app's state, so undo takes back a drag. While the
 pointer is over the curves, a readout says x there and each function's
-value. -/
+value.
+
+Marks go over the curves (`Plot.Mark`): a dot with a label, a dot at
+each root of a curve in the view, found anew as the view moves, and the
+area between a curve and y = 0 over a stretch, shaded, with its size in
+the legend. -/
 
 namespace LeanMachine
 
@@ -43,6 +48,18 @@ structure Grab where
   y1 : Float
   w : Float
   h : Float
+
+-- Something drawn over a plot's curves. A curve is named by where it is
+-- in `plot`'s list, from 0.
+inductive Mark where
+  -- A dot at (x, y), with a label beside it ("": none).
+  | dot (x y : Float) (label : String := "")
+  -- A dot, labelled with x, wherever `curve` crosses 0 in the view.
+  | roots (curve : Nat := 0)
+  -- The area between `curve` and y = 0, from x = `a` to `b`, shaded in
+  -- the curve's colour, and in the legend as `label`; "": the area,
+  -- worked out from the curve.
+  | area (a b : Float) (curve : Nat := 0) (label : String := "")
 
 end Plot
 
@@ -75,6 +92,10 @@ structure Plot where
   grab : Option Plot.Grab := none
   -- Where the pointer is in the window, while it's over the curves.
   hover : Option (Float × Float) := none
+  marks : List Plot.Mark := []
+  -- Where the curves that have a `roots` mark cross 0 in the view: each
+  -- curve's place in the list, and x. Found with the samples.
+  zeros : List (Nat × Float) := []
 
 namespace Plot
 
@@ -88,10 +109,48 @@ def colour (i : Nat) : UInt32 := colours[i % colours.size]!
 def evenly (a b : Float) (n : Nat) : Array Float :=
   (Array.range n).map fun i => a + (b - a) * i.toFloat / (max 1 (n - 1)).toFloat
 
--- The plot with its curves sampled at `n` points.
+-- Where `f` is 0 between `a` and `b`, where it changes sign: halved
+-- 60 times, past what a Float can tell apart.
+def bisect (f : Float → Float) (a b : Float) : Float := Id.run do
+  let mut lo := a
+  let mut hi := b
+  let below := f a < 0
+  for _ in [0:60] do
+    let mid := (lo + hi) / 2
+    let fm := f mid
+    if fm == 0 then return mid
+    if (fm < 0) == below then lo := mid else hi := mid
+  return (lo + hi) / 2
+
+-- Where `f`, sampled as `ys` at `xs`, crosses 0: at a sample that is 0
+-- (the first of a run), and between two samples of opposite signs,
+-- found by halving. A change of sign where `f` jumps over 0 instead, as
+-- 1/x does, isn't one: there `f` is bigger halfway than at the ends.
+def crossings (f : Float → Float) (xs ys : Array Float) : List Float :=
+  (List.range ys.size).filterMap fun j =>
+    let ya := ys[j]!
+    if ya == 0 then if j == 0 || ys[j - 1]! != 0 then some xs[j]! else none
+    else if j + 1 == ys.size then none
+    else
+      let yb := ys[j + 1]!
+      if !(ya.isFinite && yb.isFinite) || yb == 0 || (ya < 0) == (yb < 0) then none else
+      let r := bisect f xs[j]! xs[j + 1]!
+      if (f r).abs ≤ max ya.abs yb.abs then some r else none
+
+#guard crossings (· - 0.25) #[0, 0.5, 1] #[-0.25, 0.25, 0.75] == [0.25]
+#guard crossings (1 / ·) #[-1, 1] #[-1, 1] == []
+#guard crossings (fun _ => 0) #[0, 1] #[0, 0] == [0]
+
+-- The plot with its curves sampled at `n` points, and their roots found.
 def sampled (p : Plot) (n : Nat) : Plot :=
   let xs := evenly p.x0 p.x1 n
-  { p with samples := p.curves.toArray.map fun c => ⟨xs.map c.f⟩ }
+  let samples : Array FloatArray := p.curves.toArray.map fun c => ⟨xs.map c.f⟩
+  let zeros := p.marks.flatMap fun
+    | .roots i => match p.curves[i]?, samples[i]? with
+      | some c, some ys => (crossings c.f xs ys.data).map (i, ·)
+      | _, _ => []
+    | _ => []
+  { p with samples, zeros }
 
 -- How many samples each curve has.
 def count (p : Plot) : Nat := (p.samples[0]?.map (·.size)).getD 0
@@ -140,6 +199,34 @@ def fixed (v : Float) (places : Nat) : String :=
 #guard fixed 0.94319 3 == "0.943"
 #guard fixed (-0.0001) 2 == "0.00"
 #guard fixed (1 / 0) 2 == "∞"
+
+-- `v` with up to 4 decimals, and none it doesn't need: "3.1416", "2".
+def short (v : Float) : String :=
+  let s := fixed v 4
+  if s.contains '.' then ((s.dropEndWhile '0').toString.dropEndWhile '.').toString else s
+
+#guard short 3.14159265 == "3.1416"
+#guard short 2.00001 == "2"
+#guard short (-0.5) == "−0.5"
+
+-- The integral of `f` from `a` to `b`, by Simpson's rule on `n` (even)
+-- strips.
+def integral (f : Float → Float) (a b : Float) (n : Nat := 1000) : Float :=
+  let h := (b - a) / n.toFloat
+  let sum := (List.range (n + 1)).foldl (init := 0) fun sum i =>
+    let w : Float := if i == 0 || i == n then 1 else if i % 2 == 1 then 4 else 2
+    sum + w * f (a + h * i.toFloat)
+  sum * h / 3
+
+#guard (integral (fun x => x * x) 0 1 - 1 / 3).abs < 1e-12
+
+-- A mark with its label worked out: an area's, if it has none, is the
+-- area, from the curve.
+def Mark.labelled (curves : List Curve) : Mark → Mark
+  | .area a b i "" => match curves[i]? with
+    | some c => .area a b i s!"∫ {short a}..{short b} = {short (integral c.f a b)}"
+    | none => .area a b i ""
+  | m => m
 
 /-! ## Ticks -/
 
@@ -342,19 +429,38 @@ def legendCorner (x y w h bw bh : Float) (points : Array (Float × Float)) : Flo
 def cut (s : String) (chars : Nat) : String :=
   if s.length ≤ chars then s else (s.take (chars - 1)).toString ++ "…"
 
--- A box of rows at (x, y), each a short line in a colour (`none`: no
--- line) and text: the legend, and the readout.
-def table (x y : Float) (rows : List (Option UInt32 × String)) : Picture :=
+-- What a row of the legend or the readout shows before its text: a
+-- curve's line, an area's colour, or nothing.
+inductive Swatch where
+  | blank
+  | line (rgb : UInt32)
+  | box (rgb : UInt32)
+
+-- A box of rows at (x, y), each a swatch and text: the legend, and the
+-- readout.
+def table (x y : Float) (rows : List (Swatch × String)) : Picture :=
   let (w, h) := tableSize rows
   .group <| [.rect x y w h 4 edgeRgb, .rect (x + 1) (y + 1) (w - 2) (h - 2) 3 legendRgb] ++
-    rows.zipIdx.flatMap fun ((rgb, s), row) =>
+    rows.zipIdx.flatMap fun ((swatch, s), row) =>
       let ry := y + 13 + 18 * row.toFloat
-      (rgb.map (fun c => [Picture.line (x + 8) ry (x + 26) ry 2 c])).getD [] ++
+      (match swatch with
+       | .blank => []
+       | .line rgb => [Picture.line (x + 8) ry (x + 26) ry 2 rgb]
+       | .box rgb => [Picture.rect (x + 8) (ry - 5) 18 10 2 rgb]) ++
         [.mono (x + 32) (ry + 4) legendSize textRgb s]
 where
-  tableSize (rows : List (Option UInt32 × String)) : Float × Float :=
-    let longest := rows.foldl (fun k (r : Option UInt32 × String) => max k r.2.length) 0
+  tableSize (rows : List (Swatch × String)) : Float × Float :=
+    let longest := rows.foldl (fun k (r : Swatch × String) => max k r.2.length) 0
     (40 + longest.toFloat * monoAdvance legendSize, 8 + 18 * rows.length.toFloat)
+
+-- `t` of the colour `rgb` over `bg`, as if `rgb` were drawn see-through.
+def blend (rgb bg : UInt32) (t : Float) : UInt32 :=
+  let mix (shift : UInt32) : UInt32 :=
+    let (a, b) := (((rgb >>> shift) &&& 0xff).toFloat, ((bg >>> shift) &&& 0xff).toFloat)
+    (a * t + b * (1 - t)).round.toUInt32 <<< shift
+  mix 16 ||| mix 8 ||| mix 0
+
+#guard blend 0xffffff 0x000000 0.5 == 0x808080
 
 -- What the readout says with the pointer at (hx, hy) in the window: x
 -- there, and each function's value, beside the pointer, with a line
@@ -368,9 +474,9 @@ def readout (p : Plot) (l : Layout) (hx hy : Float) : List Picture :=
     let y := l.py v
     if y.isFinite && b.y ≤ y && y ≤ b.y + b.h then some (Picture.circle hx y 4 (colour i))
     else none
-  let rows : List (Option UInt32 × String) :=
-    (none, s!"x = {fixed x (places l.xe)}") :: values.map fun (label, v, i) =>
-      (some (colour i), (if label == "" then "y" else cut label 24) ++ " = " ++
+  let rows : List (Swatch × String) :=
+    (.blank, s!"x = {fixed x (places l.xe)}") :: values.map fun (label, v, i) =>
+      (.line (colour i), (if label == "" then "y" else cut label 24) ++ " = " ++
         fixed v (places l.ye))
   let (tw, th) := table.tableSize rows
   let tx := if hx + 16 + tw ≤ b.x + b.w then hx + 16 else hx - 16 - tw
@@ -383,7 +489,8 @@ def draw (p : Plot) (w h : Float) : Picture :=
   let b := l.box
   let (top, bottom, left, right) := (b.y, b.y + b.h, b.x, b.x + b.w)
   let advance := monoAdvance labelSize
-  let xs := (evenly p.x0 p.x1 p.count).map l.px
+  let dataXs := evenly p.x0 p.x1 p.count
+  let xs := dataXs.map l.px
   let heights := p.samples.map fun s => s.data.map l.py
   let grid :=
     l.xTicks.map (fun (x, _) => .line (crisp (l.px x)) top (crisp (l.px x)) bottom 1 gridRgb) ++
@@ -400,10 +507,39 @@ def draw (p : Plot) (w h : Float) : Picture :=
       .mono (left - 6 - s.length.toFloat * advance) (l.py y + 4) labelSize labelRgb s)
   let lines := (heights.toList.zipIdx).flatMap fun (ys, i) =>
     segments xs ys top bottom (colour i)
-  -- The legend: a short line in each curve's colour, and its label.
+  -- Each area, a box a pixel wide from y = 0 to the curve at each
+  -- sample, on whole pixels across: boxes at fractions of a pixel would
+  -- leave faint seams where their smoothed edges meet.
+  let band (y : Float) : Float := max (top - 2) (min (bottom + 2) y)
+  let shades := p.marks.flatMap fun
+    | .area a b i _ => match heights[i]? with
+      | some ys =>
+        let (lo, hi, base) := (min a b, max a b, band (l.py 0))
+        (List.range xs.size).filterMap fun j =>
+          let y := ys[j]!
+          if dataXs[j]! < lo || dataXs[j]! > hi || !y.isFinite then none else
+          some (.rect xs[j]!.floor (min (band y) base) 1 (band y - base).abs 0
+            (blend (colour i) areaRgb 0.35))
+      | none => []
+    | _ => []
+  -- The dots: a mark's in the text's colour, a root in its curve's.
+  let dot (x y : Float) (rgb : UInt32) (label : String) : List Picture :=
+    let (dx, dy) := (l.px x, l.py y)
+    if !(dx.isFinite && dy.isFinite) then [] else
+    [.circle dx dy 5.5 areaRgb, .circle dx dy 4 rgb] ++
+      (if label == "" then [] else [.mono (dx + 8) (dy - 8) labelSize textRgb label])
+  let dots :=
+    (p.marks.flatMap fun | .dot x y label => dot x y textRgb label | _ => []) ++
+    p.zeros.flatMap fun (i, r) => dot r 0 (colour i) (fixed r (3 - l.xe).toNat)
+  -- The legend: a short line in each curve's colour, and its label; then
+  -- each area.
   let chars := ((b.w - 60) / monoAdvance legendSize).toUInt64.toNat
-  let named : List (Option UInt32 × String) := p.curves.zipIdx.filterMap fun (c, i) =>
-    if c.label == "" then none else some (some (colour i), cut c.label chars)
+  let named : List (Swatch × String) := p.curves.zipIdx.filterMap (fun (c, i) =>
+    if c.label == "" then none else some (.line (colour i), cut c.label chars)) ++
+    p.marks.filterMap fun
+      | .area _ _ i label =>
+        if label == "" then none else some (.box (blend (colour i) areaRgb 0.35), cut label chars)
+      | _ => none
   let (lw, lh) := table.tableSize named
   let points := heights.foldl (init := #[]) fun all ys => all ++ xs.zip ys
   let (lx, ly) := legendCorner left top b.w b.h lw lh points
@@ -412,7 +548,7 @@ def draw (p : Plot) (w h : Float) : Picture :=
     | some (hx, hy), none => p.readout l hx hy
     | _, _ => []
   .group ([.rect left top b.w b.h 0 areaRgb] ++ grid ++ axes ++ labels ++
-    [.clip left top b.w b.h (.group (lines ++ legend ++ readout))])
+    [.clip left top b.w b.h (.group (shades ++ lines ++ dots ++ legend ++ readout))])
 
 -- The plot drawn at a size, from its samples if they are for that width.
 def view (p : Plot) (w h : Float) : Picture :=
@@ -477,15 +613,15 @@ def app (p : Plot) (title : String) : App :=
 
 end Plot
 
--- Opens a window that plots each of `fs` from x = `xs.1` to `xs.2`. Its
--- title is `title`, or the curves' labels.
+-- Opens a window that plots each of `fs` from x = `xs.1` to `xs.2`, with
+-- `marks` over them. Its title is `title`, or the curves' labels.
 def plot {α : Type} [ToCurve α] (fs : List α) (xs : Float × Float := (-5, 5))
-    (title : String := "") : IO Unit :=
+    (title : String := "") (marks : List Plot.Mark := []) : IO Unit :=
   let curves := fs.map ToCurve.toCurve
   let labels := curves.map (·.label) |>.filter (· != "")
   let title := if title != "" then title else if labels.isEmpty then "Plot"
     else ", ".intercalate labels
   let (x0, x1) := Plot.range xs
-  launch (Plot.app { curves, x0, x1 } title)
+  launch (Plot.app { curves, x0, x1, marks := marks.map (·.labelled curves) } title)
 
 end LeanMachine

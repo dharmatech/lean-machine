@@ -60,6 +60,28 @@ plot [("sqrt x", fun x => x.sqrt), ("log x", fun x => x.log)] (-1, 4)
   says NaN, "not a number", and the line stops there. log 0 is −∞, and
   the line runs off the bottom of the plot.
 
+## Marks
+
+```lean
+plot [("x³ - 3x + 1", fun x => x ^ 3 - 3 * x + 1)] (-3, 3) (marks := [.roots])
+```
+
+- `marks` go over the curves. `.roots` puts a dot wherever the first
+  curve crosses 0, labelled with x there. Drag the plot or zoom out:
+  it finds them again in what's in view.
+- `.roots 1` is for the second curve in the list, and so on.
+
+```lean
+plot [("sin x", fun x => x.sin)] (-1, 7) (marks := [.area 0 pi, .dot (pi / 2) 1 "top"])
+```
+
+- `.area 0 pi` shades between sin and 0, from 0 to π, and the legend
+  says how big that is: 2, worked out from the curve (Simpson's rule
+  on 1000 strips).
+- Try `.area 0 (2 * pi)`: 0, since below the axis counts against
+  above it.
+- `.dot x y "label"` puts a dot anywhere, with a label beside it.
+
 ## Your own functions
 
 ```lean
@@ -110,7 +132,7 @@ worksheet](symlean.md#draw-it) does so in a few lines.
 - [Pictures, from the REPL](pictures.md): what a plot is drawn with.
 - [Algebra with proofs](symlean.md): SymLean's derivatives, and a plot
   of one (needs libs/ built).
-- How `plot` fits the y range, picks ticks, breaks lines and moves its
+- How `plot` fits the y range, picks ticks, breaks lines, finds roots and moves its
   view: `LeanMachine/Plot.lean`.
 
 [↑ Explore](README.md)

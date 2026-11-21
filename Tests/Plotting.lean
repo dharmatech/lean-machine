@@ -7,7 +7,8 @@ pasted into the REPL as the page says. It prints what came back from
 each, and for each plot it opened, its title and the labels its picture
 shows: the x ticks, the y ticks, then the legend. It draws the desktop
 after them all (`plotting.png`), and again with the plots moved apart
-and made smaller (`plotting-apart.png`). Then how long a plot's view
+and made smaller, six to a picture (`plotting-apart.png`,
+`plotting-apart-2.png`). Then how long a plot's view
 takes, from the samples it keeps and when it has to sample again. The
 last plot is then moved about, saying what it shows after each move:
 the pointer over it (`plot-hover.png`), a drag (`plot-pan.png`), the
@@ -31,9 +32,14 @@ def testPlotting (c : Canvas) (svc : Services) : IO Unit := do
   IO.println s!"  windows: {d.now.windows.map (·.title)}; focus on {focused d}"
   render c d.view; shot c "plotting.png"
   let plots := d.now.windows.filter (·.origin.isNone)
-  let apart := plots.zipIdx.map fun (w, i) =>
-    { w with x := 5 + 425 * (i % 3).toFloat, y := 10 + 385 * (i / 3).toFloat, w := 420, h := 365 }
-  render c { d with now := { d.now with windows := apart } }.view; shot c "plotting-apart.png"
+  -- Six to a picture: plotting-apart.png, then plotting-apart-2.png.
+  for k in List.range ((plots.length + 5) / 6) do
+    let page := (plots.drop (6 * k)).take 6
+    let apart := page.zipIdx.map fun (w, i) =>
+      { w with x := 5 + 425 * (i % 3).toFloat, y := 10 + 385 * (i / 3).toFloat,
+               w := 420, h := 365 }
+    render c { d with now := { d.now with windows := apart } }.view
+    shot c (if k == 0 then "plotting-apart.png" else s!"plotting-apart-{k + 1}.png")
   if let some w := plots.getLast? then
     let sink ← IO.mkRef 0
     let kept ← usPer 20 fun i =>

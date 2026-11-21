@@ -123,10 +123,12 @@ example (x : ℝ) (h0 : 0 ≤ x) (h1 : x ≤ 1) : x * (1 - x) ≤ 1 / 4 := by ce
 
 The REPL is still the desktop's, so it has `plot` ([Plotting functions,
 from the REPL](plotting.md)). A few lines teach it SymLean's
-expressions:
+expressions, and every block after them builds on them:
 
 ```lean
-open CAS Verified Verified.Expr Euclid1
+open CAS Verified Verified.Expr
+
+def x : Expr (Fin 1) := .var 0
 
 def toFloat {ι : Type} (ρ : ι → Float) : Expr ι → Float
   | .nat n => n.toFloat | .int n => Float.ofInt n | .rat p q => Float.ofInt p / q.toFloat
@@ -141,12 +143,19 @@ def toFloat {ι : Type} (ρ : ι → Float) : Expr ι → Float
 instance : ToCurve (Expr (Fin 1)) where
   toCurve f := { f := fun v => toFloat (fun _ => v) f, label := renderWith (fun _ => "x") f }
 
-def d (f : Expr (Fin 1)) (v : SymVar 1) : Expr (Fin 1) := (f.diff v.idx).simplify
+def d (f v : Expr (Fin 1)) : Expr (Fin 1) :=
+  match v with
+  | .var i => (f.diff i).simplify
+  | _ => 0
 ```
 
 - SymLean's expressions are a Lean type, `Expr`: `sin x * x ^ 2` is a
   value of it, a tree, which SymLean takes apart to differentiate.
-  `Euclid1` has `x`, a variable of expressions in one variable.
+  `x` is the variable of expressions in one variable, the first
+  (`.var 0`). SymLean has one too, `Euclid1.x`, but Lean reads
+  `x ^ 3 - 3 * x` with that one as sums of variables, not of
+  expressions, and can't make sense of it; this `x` is an expression
+  from the start.
 - `toFloat` works an expression out at a number, with `Float`s.
   SymLean's own `eval` works it out in the real numbers, `ℝ`, which a
   computer can't compute with: a proof can use it, a plot can't.
@@ -155,6 +164,7 @@ def d (f : Expr (Fin 1)) (v : SymVar 1) : Expr (Fin 1) := (f.diff v.idx).simplif
   (`renderWith`).
 - `d f x` is the derivative of `f` by `x`, simplified: SymLean's
   `diff` and `simplify`, the first steps of `#cas [derive x]`.
+- `#cas` reads `x` its own way, so the lines above still work.
 
 ## A function and its derivative
 
@@ -194,6 +204,73 @@ plot [sqrt x, 1 / x] (-2, 2)
   disagree. Where it matters, SymLean asks for a condition, as in
   [Conditions](#conditions) above, and the plot shows where it's
   needed.
+
+## Roots and areas
+
+A little more glue: the real roots of a polynomial, found as
+`#cas [roots x]` finds them, and an antiderivative, as `#cas
+[integrate]` finds it, each as a value to use.
+
+```lean
+def realRoots (f : Expr (Fin 1)) : List Float :=
+  let mid (l : CAS.Polynomial.RealRoot.RootLoc) : ℚ := (l.lower + l.upper) / 2
+  match Alg.mvPolyOf? f with
+  | none => []
+  | some p => match CAS.Command.RootIsolation.generate (CAS.Polynomial.Sparse.coeffs p) 12 with
+    | .error _ => []
+    | .ok (_, locs) => locs.map fun l => Float.ofInt (mid l).num / (mid l).den.toFloat
+
+def rootDots (f : Expr (Fin 1)) : List Plot.Mark :=
+  (realRoots f).map fun r => .dot r 0 (Plot.short r)
+
+def antiderivative (f : Expr (Fin 1)) : Option (Expr (Fin 1)) :=
+  (CAS.integrate? 0 f).map (·.candidate)
+```
+
+- `RootIsolation.generate` puts each real root in an interval 10⁻¹²
+  wide, or finds it exactly if it's rational; `realRoots` takes the
+  middle of each. It's what `#cas [roots x]` runs before it proves
+  the list complete.
+- `integrate?` gives an antiderivative only once it has checked that
+  its derivative is the integrand.
+
+```lean
+def p := x ^ 3 - 3 * x + 1
+```
+
+```lean
+#cas [roots x] (x ^ 3 - 3 * x + 1 = 0)
+```
+
+```lean
+plot [p, d p x] (-2.5, 2.5) (marks := rootDots p ++ rootDots (d p x))
+```
+
+- The white dots on blue's crossings are the three roots `#cas`
+  listed, and proved are all there are. Those on green's are where p
+  is flat, −1 and 1, rational, so found exactly.
+- The plot can find roots by itself too, from its samples:
+  `(marks := [.roots, .roots 1])` puts dots in the curves' colours, in
+  the same places. SymLean's come with the proof that there are no
+  others.
+
+```lean
+def g := x * exp x
+```
+
+```lean
+def G := (antiderivative g).getD 0
+```
+
+```lean
+plot [g, G] (-2, 1.5) (marks := [.area 0 1])
+```
+
+- Green is SymLean's antiderivative of blue, `exp(x)*(x + -1)`: where
+  blue crosses 0, green is flat.
+- The shaded area is blue's integral from 0 to 1. The plot works it
+  out as 1 from the curve, which is G(1) − G(0); `integral_x_exp`, in
+  [Proofs](#proofs) above, proved it is exactly 1.
 
 ## Where next
 

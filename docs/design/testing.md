@@ -139,10 +139,11 @@ before.
 
 [Plotting functions, from the REPL](../explore/plotting.md) is pasted
 the same way. For each plot it prints the window's title and the
-labels its picture shows, x ticks, y ticks, then the legend, so a
-change to the ticks or the fitted range shows up in the output. It
-draws the desktop after them (`plotting.png`), and the plots moved
-apart, at a smaller size (`plotting-apart.png`); then what the last
+labels its picture shows, x ticks, y ticks, the marks' labels, then
+the legend, so a change to the ticks, the fitted range, a root or an
+area shows up in the output. It draws the desktop after them
+(`plotting.png`), and the plots moved apart, at a smaller size, six to
+a picture (`plotting-apart.png`, `plotting-apart-2.png`); then what the last
 plot's view costs from the samples it keeps, and when it must sample
 again. That plot is then moved about, and what it shows printed after
 each move: the pointer over its middle (`plot-hover.png`, the readout

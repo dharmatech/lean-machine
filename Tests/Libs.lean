@@ -68,7 +68,8 @@ def pasteSymleanPage (c : Canvas) (svc : Services) : IO Unit := do
   IO.println s!"  windows: {d.now.windows.map (·.title)}"
   render c d.view; shot c "explore-symlean.png"
   let plots := d.now.windows.filter (·.origin.isNone) |>.zipIdx.map fun (w, i) =>
-    { w with x := 20 + 630 * i.toFloat, y := 40, w := 620, h := 420 }
+    { w with x := 10 + 635 * (i % 2).toFloat, y := 8 + 382 * (i / 2).toFloat,
+             w := 625, h := 376 }
   let apart := { d with now := { d.now with windows := plots, focus := 0 } }
   match plots.head? with
   | some w =>
