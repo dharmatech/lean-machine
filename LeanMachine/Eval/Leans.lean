@@ -28,25 +28,29 @@ def libsPath (root : System.FilePath) : IO (List System.FilePath) := do
     let lib := e.path / ".lake" / "build" / "lib" / "lean"
     return if ← lib.isDir then some lib else none
 
--- A Lean that imports `replImports` and `libs`, with `LeanMachine` open.
+-- A Lean that imports `replImports` and `libs`, with `LeanMachine` open,
+-- with no command running meanwhile (`asImport`, Eval/Repl.lean).
 -- `Elab.async` off keeps elaboration on the calling thread; no info
 -- trees are kept, as nothing reads them. Each import turns running
 -- initializers off again, and Lean runs a module's only once anyway.
-unsafe def importWith (libs : List Name) : IO Held := do
+unsafe def importWith (libs : List Name) : IO Held := asImport (!libs.isEmpty) do
   enableInitializersExecution
   let env ← importModules ((replImports ++ libs.toArray).map ({ module := · })) {}
     (trustLevel := 1024) (loadExts := true)
   let opts := Elab.async.set {} false
   let s := { Command.mkState (withSafepoints env) {} opts with infoState.enabled := false }
-  let cmd := (← runCommands s "open LeanMachine" (← IO.CancelToken.new)).1
+  let cmd := (← runCommands s "open LeanMachine" (← IO.CancelToken.new) (gated := false)).1
   return { cmd, names := Task.spawn fun _ => nameIndex env }
 
--- The Lean for `libs`, from the search path as it is now: Lean's own
--- library, the desktop's, and libs/ (built since the desktop started,
--- maybe). A library that isn't there is said plainly, before Lean tries.
+-- The Lean for `libs`, from the search path as it is now: the desktop's
+-- library, Lean's own, and, for libraries, libs/ (built since the
+-- desktop started, maybe), last, so that none of its packages stands in
+-- for a module of Lean's or the desktop's. A library that isn't there is
+-- said plainly, before Lean tries.
 unsafe def importFor (root : System.FilePath) (libs : List Name) : IO Held := do
-  let fromLibs ← libsPath root
-  initSearchPath sysroot ([(← IO.appDir) / ".." / "lib" / "lean"] ++ fromLibs)
+  let fromLibs ← if libs.isEmpty then pure [] else libsPath root
+  initSearchPath sysroot [(← IO.appDir) / ".." / "lib" / "lean"]
+  searchPathRef.modify (· ++ fromLibs)
   for m in libs do
     let file ← try pure (some (← findOLean m)) catch _ => pure none
     let found ← match file with

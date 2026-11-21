@@ -22,7 +22,9 @@ the lines after it can use it:
 - **The first import waits, the rest share.** The first REPL to import
   a set of libraries waits for it: half a second for Std's HashMap,
   about 3 s for SymLean. A REPL that imports the same set later shares
-  that Lean and starts at once. The Lean stays until the desktop quits,
+  that Lean and starts at once. While an import runs, lines in other
+  REPLs and reloads in the editor wait for it, and it waits for the
+  ones already running. The Lean stays until the desktop quits,
   since Lean gives none of an import's memory back: about 0.5 GB for
   Std's HashMap, 4.6 GB for SymLean, and the same again for any other
   set of libraries that includes it.

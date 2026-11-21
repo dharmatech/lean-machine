@@ -24,9 +24,11 @@ stop is offered (LeanMachine/Safepoint.lean).
 
 The parts: Eval/Safepoints.lean, the extra compiler pass;
 Eval/Tokens.lean, a line's tokens; Eval/Names.lean, completion;
-Eval/Traces.lean, what Lean said, with its trace sections; Eval/Repl.lean, a REPL's Lean and its commands; Eval/Leans.lean, the
-Leans a REPL can start from; Eval/Line.lean, `eval`, imports included;
-Eval/Reload.lean, an app reloaded from its file. `projectRoot` stays here: it's two folders up
+Eval/Traces.lean, what Lean said, with its trace sections;
+Eval/Repl.lean, a REPL's Lean and its commands, which take turns with
+imports; Eval/Leans.lean, the Leans a REPL can start from;
+Eval/Line.lean, `eval`, imports included; Eval/Reload.lean, an app
+reloaded from its file. `projectRoot` stays here: it's two folders up
 from this file, so it can't move into Eval/. -/
 
 namespace LeanMachine

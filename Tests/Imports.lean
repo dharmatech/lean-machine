@@ -51,7 +51,8 @@ def reloadImports (svc : Services) : IO Unit := do
     let (o, _, _) ← reloadNow svc "Words.lean" s!"{header}\n\ndef x := 1\n"
     IO.println s!"  {header}: {o.show}"
 
--- REPLs whose first lines import: stopped while the import goes on, then
+-- A line cut off, which the import after it waits a second for; REPLs
+-- whose first lines import: stopped while the import goes on, then
 -- importing it again, using it, and importing after the first input;
 -- another REPL sharing the Lean; and imports that can't be had.
 def testImports (c : Canvas) (svc : Services) : IO Unit := do
@@ -63,6 +64,15 @@ def testImports (c : Canvas) (svc : Services) : IO Unit := do
     let (d, seen) ← typedInRepl svc d [l]
     IO.println s!"  {l} → {showSeen seen} ({← msSince t0} ms)"
     return d
+  -- A line cut off never counts itself out of the commands running
+  -- (Eval/Repl.lean's gate): the import below waits a second for it, not
+  -- forever.
+  IO.println "a line in a REPL, cut off by Ctrl+C 100 ms in:"
+  let (d0, runs0) ← feed svc start {} [.press 120 200, .text "Busy.alloc 2000", .key .enter {}]
+  IO.sleep 100
+  let (d0, runs0) ← feed svc d0 runs0 [ctrlC]
+  let (_, _, seen0) ← settle svc d0 runs0
+  IO.println s!"  {showSeen seen0}"
   IO.println "a REPL's first line imports Std's HashMap, and Ctrl+C comes 50 ms in:"
   let (d, runs) ← feed svc start {}
     [.press 120 200, .text "import Std.Data.HashMap", .key .enter {}]

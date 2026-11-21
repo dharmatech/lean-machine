@@ -79,9 +79,36 @@ def probeLibs (c : Canvas) (svc : Services) (leans : Leans) : IO Unit := do
     return
   IO.println s!"libs/: {path.length} folders of compiled files"
   let rss0 ← rssMB
+  -- A line already running when the import begins, which the import
+  -- waits for: its linters run at its end, in the middle of the import.
+  let busy ← IO.asTask do
+    let o ← svc.eval "IO.sleep 400" none (← IO.CancelToken.new)
+    return (o, ← IO.monoNanosNow)
+  IO.sleep 50
   let t0 ← IO.monoNanosNow
-  let held ← IO.ofExcept (← IO.wait (← leans.get [`CAS]))
+  let importing ← leans.get [`CAS]
+  -- Meanwhile, lines in a REPL in the desktop's own Lean, and Clock.lean
+  -- reloaded there, again and again: they wait while the import runs
+  -- (Eval/Repl.lean's gate). Before they did, Mathlib's linters, added
+  -- for the whole process as it's imported, panicked in them.
+  let clockSrc ← IO.FS.readFile (projectRoot / "LeanMachine/Apps/Clock.lean")
+  let mut rounds := 0
+  let mut longest := 0
+  let mut last := ""
+  while !(← IO.hasFinished importing) do
+    let t ← IO.monoNanosNow
+    let (_, seen) ← typedInRepl svc start ["def sq (n : Nat) := n * n", "sq 12"]
+    let (o, _) ← svc.reload "LeanMachine/Apps/Clock.lean" clockSrc (← IO.CancelToken.new)
+    rounds := rounds + 1
+    longest := max longest (← msSince t)
+    last := s!"{seen.map (·.showDone)}; {o.show}"
+  let held ← IO.ofExcept (← IO.wait importing)
   IO.println s!"the REPLs' Lean with CAS: imported in {← msSince t0} ms, RSS {rss0} → {← rssMB} MB"
+  let (busyDid, busyEnd) ← IO.ofExcept busy.get
+  IO.println s!"  `IO.sleep 400`, running as it began: {busyDid.show}, \
+    ended {(busyEnd - t0) / 1000000} ms in"
+  IO.println s!"  meanwhile, in the desktop's own Lean: {rounds} rounds of two lines in a REPL \
+    and Clock.lean reloaded, the longest {longest} ms; the last: {last}"
   let t1 ← IO.monoNanosNow
   let names := held.names.get
   IO.println s!"its name index: {names.size} namespaces in {← msSince t1} ms, RSS {← rssMB} MB"

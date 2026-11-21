@@ -20,10 +20,24 @@ does after an import, with the same function. That function is private
 to Lean, so the desktop calls it by its compiled name,
 `l___private_Lean_Environment_0__Lean_ensureExtensionsArraySize___boxed`,
 which holds for the Lean the desktop is built with and may change in
-another. A public way to do it would be a small change to propose to
-Lean.
+another. It's called only once a library has been imported, so a
+desktop that imports none never does. A public way to do it would be a
+small change to propose to Lean.
 
-`desktop --libs` checks it: with `LEAN_ABORT_ON_PANIC=1`, a panic stops
-the run.
+That covers commands after an import, not during one. An import adds
+its linters and extensions while it runs, so a command running then, in
+any Lean, could meet a linter added after the command began, and Lean
+panicked the same way: a reload of Clock.lean did, while SymLean was
+being imported. So imports and commands take turns, process-wide (the
+gate in Eval/Repl.lean): an import keeps new commands from starting and
+waits for the ones running, a REPL's input or a reloaded file as a
+whole, and they wait while it runs. A stop still ends a wait. A run cut
+off at a safepoint never counts itself out, as Lean code past the cut
+doesn't run, so an import counts a run stopped a second ago as over: by
+then it has been cut off.
+
+`desktop --libs` checks both: lines in a REPL and Clock.lean reloaded
+while SymLean is imported, and a line already running when it begins.
+With `LEAN_ABORT_ON_PANIC=1`, a panic stops the run.
 
 [↑ Lean inside the desktop](README.md)

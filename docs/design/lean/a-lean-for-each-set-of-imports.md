@@ -7,6 +7,11 @@ by the libraries it adds, sorted, so every REPL that imports the same
 set shares one. They're kept until the desktop quits: Lean gives none
 of an import's memory back, and the desktop's own is one of them.
 
+Lean finds a module along a search path: the desktop's library, Lean's
+own, then, for an import of libraries, libs/'s folders, last, so that no
+package there can stand in for a module of Lean's or the desktop's. The
+desktop's own Lean is imported without them.
+
 Imports go one at a time, each on a thread of its own, which no stop
 reaches: a stop in the middle of an import could leave Lean's global
 state half made. A REPL waiting for one polls its cancel token, so

@@ -387,9 +387,14 @@ pure C functions, and the masking test's hooks into runs.cpp,
     calling thread, with its own loop over Lean's parser and
     `elabCommandTopLevel` and the run's cancel token; once it's set, no
     more commands are elaborated and the line has stopped, cleanly.
-    Before each command, `withAllExtensions` gives the environment a
-    state for every extension the process has, with Lean's private
-    function called by its compiled name ([One line of imports per
+    Before each command, once a library has been imported,
+    `withAllExtensions` gives the environment a state for every
+    extension the process has, with Lean's private function called by
+    its compiled name. Imports and commands take turns, process-wide
+    (`gate`): `enterCommand` and `leaveCommand` count an input's
+    commands in and out, and `asImport` runs an import once none run,
+    counting a run stopped a second ago as over, since a run cut off
+    can't count itself out ([One line of imports per
     process](lean/one-line-of-imports.md)). What Lean said comes back as
     `Said`s (`saidOf`), with the column, and the line too for a source
     of several, and an info with its trace sections (`textOf`). An
@@ -402,8 +407,8 @@ pure C functions, and the masking test's hooks into runs.cpp,
     with `LeanMachine` open. `Leans.start` imports the REPLs' own on a
     thread of its own as the desktop starts; `Leans.get` hands out the
     one for a set of libraries, importing it if it's new, one import at
-    a time, from Lean's library, the desktop's and libs/'s (`libsPath`),
-    and keeps it ([A Lean for each set of
+    a time (`asImport`), from the desktop's library, Lean's and, last,
+    libs/'s (`libsPath`), and keeps it ([A Lean for each set of
     imports](lean/a-lean-for-each-set-of-imports.md)). `beyond` sorts
     what a header imports beyond the REPLs' own into the desktop's own
     modules it lacks (the apps among them; refused) and libraries; `Leans.waitFor`
@@ -556,8 +561,9 @@ pure C functions, and the masking test's hooks into runs.cpp,
     midway, with runs.cpp's masking off, then on
     ([Masking](stopping/masking.md)). `setMasking` and `refTaken` are
     runs.cpp's, for this test.
-  - `Imports.lean`: `testImports`: REPLs whose first line imports
-    Std's HashMap: stopped by Ctrl+C while the import goes on, then
+  - `Imports.lean`: `testImports`: a line cut off, which the import
+    after it waits a second for, not forever; REPLs whose first line
+    imports Std's HashMap: stopped by Ctrl+C while the import goes on, then
     importing it again, using it, and an `import` after the first input;
     a second REPL sharing that Lean; and imports that can't be had. Then
     a file whose header imports it, reloaded in that Lean, and headers
@@ -567,8 +573,9 @@ pure C functions, and the masking test's hooks into runs.cpp,
     line the REPL shows of them.
   - `Libs.lean`: `probeLibs`, for `--libs`, which is a probe and not
     one of `--test`'s tests: the Lean with SymLean's `CAS` from libs/
-    ([libs/](../../libs/README.md)), SymLean's examples typed into a REPL
-    whose first line is `import CAS`, a file that imports it reloaded
+    ([libs/](../../libs/README.md)), imported while lines in a REPL and
+    a reload run in the desktop's own Lean, SymLean's examples typed into
+    a REPL whose first line is `import CAS`, a file that imports it reloaded
     and drawn in an editor, the blocks of docs/explore/symlean.md pasted
     into a REPL (`pasteSymleanPage`, with Pictures.lean's
     `leanBlocks`), a REPL in the desktop's own Lean after that, and

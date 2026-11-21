@@ -69,8 +69,9 @@ SymLean's examples into such a REPL. It draws that REPL to
 `.lake/test/libs-symlean.png`, reloads a file that imports `CAS`
 (`libs-editor.png`), pastes the blocks of the [SymLean
 worksheet](../docs/explore/symlean.md) into a REPL
-(`explore-symlean.png`), and checks that a REPL in the desktop's
-own Lean still works after Mathlib is in the process (run it with
+(`explore-symlean.png`), and checks that lines in a REPL and a reload
+in the desktop's own Lean wait for the import rather than panic, and
+that a REPL there still works after Mathlib is in the process (run it with
 `LEAN_ABORT_ON_PANIC=1`: [One line of imports per
 process](../docs/design/lean/one-line-of-imports.md)). Measured the
 same day:
